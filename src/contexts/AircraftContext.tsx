@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, ReactNode, type Context } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { User } from "@supabase/supabase-js";
 
@@ -43,7 +43,14 @@ interface AircraftContextType {
   maxAircraft: number;
 }
 
-const AircraftContext = createContext<AircraftContextType | undefined>(undefined);
+// Keep one context instance across hot reloads so the provider and consumers
+// never end up holding different context objects (blank screen during dev).
+const globalForCtx = globalThis as unknown as {
+  __aircraftContext?: Context<AircraftContextType | undefined>;
+};
+const AircraftContext =
+  globalForCtx.__aircraftContext ??
+  (globalForCtx.__aircraftContext = createContext<AircraftContextType | undefined>(undefined));
 
 const MAX_AIRCRAFT = 4;
 const SELECTED_AIRCRAFT_KEY = "selectedAircraftId";
