@@ -25,6 +25,7 @@ export type Database = {
           use_count: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           counter?: number
@@ -55,6 +56,7 @@ export type Database = {
           notification_type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -100,6 +102,7 @@ export type Database = {
           user_id: string
           utilization_hours_per_month: number | null
         }
+        ComputedFields: never
         Insert: {
           airframe_tt_mode?: string
           compression_warning_threshold?: number
@@ -184,6 +187,7 @@ export type Database = {
           revoked_at: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           aircraft_id: string
           created_at?: string
@@ -228,6 +232,7 @@ export type Database = {
           tach: number | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           aircraft_id: string
           airframe_total_time?: number | null
@@ -291,6 +296,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           aircraft_id: string
           airframe_total_time?: number | null
@@ -362,6 +368,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           aircraft_id: string
           applicability_reason?: string | null
@@ -444,6 +451,7 @@ export type Database = {
           setting_value: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           id?: string
           setting_key: string
@@ -483,6 +491,7 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           actual_result: string
           assigned_to?: string | null
@@ -545,6 +554,7 @@ export type Database = {
           user_id: string
           vote_type: number
         }
+        ComputedFields: never
         Insert: {
           community_sb_id: string
           created_at?: string | null
@@ -604,6 +614,7 @@ export type Database = {
           user_id: string
           version_notes: string | null
         }
+        ComputedFields: never
         Insert: {
           community_sb_id: string
           created_at?: string | null
@@ -671,6 +682,7 @@ export type Database = {
           used_version_number: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           community_sb_id: string
           created_at?: string | null
@@ -763,6 +775,7 @@ export type Database = {
           version_notes: string | null
           version_number: number
         }
+        ComputedFields: never
         Insert: {
           action_types?: string[] | null
           applicability_notes?: string | null
@@ -871,6 +884,7 @@ export type Database = {
           notes: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           action_type: string
           aircraft_id: string
@@ -954,6 +968,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           action_types?: string[] | null
           aircraft_id: string
@@ -1097,6 +1112,7 @@ export type Database = {
           warranty_expiration_date: string | null
           warranty_start_date: string | null
         }
+        ComputedFields: never
         Insert: {
           aircraft_id: string
           archived?: boolean
@@ -1169,6 +1185,7 @@ export type Database = {
           user_id: string | null
           vote_count: number | null
         }
+        ComputedFields: never
         Insert: {
           admin_comment?: string | null
           created_at?: string | null
@@ -1201,6 +1218,7 @@ export type Database = {
           user_id: string
           vote_type: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           feature_id: string
@@ -1241,6 +1259,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           aircraft_id: string
           compliance_date?: string
@@ -1350,6 +1369,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           aircraft_id: string
           airframe_total_time?: number | null
@@ -1486,6 +1506,7 @@ export type Database = {
           user_id: string
           user_modified: boolean
         }
+        ComputedFields: never
         Insert: {
           aircraft_id: string
           alert_days?: number | null
@@ -1599,6 +1620,7 @@ export type Database = {
           message: string
           status: number
         }
+        ComputedFields: never
         Insert: {
           blocked_at?: string
           id?: boolean
@@ -1627,8 +1649,8 @@ export type Database = {
           cst_viscosity_100c: number | null
           engine_model: string
           engine_serial: string
-          extra_results: Json
-          extraction_warnings: Json
+          extra_results: NonNullable<Json>
+          extraction_warnings: NonNullable<Json>
           flashpoint_f: number | null
           fuel_percent: number | null
           fuel_type: string
@@ -1640,7 +1662,7 @@ export type Database = {
           lab_comments: string
           lab_name: string
           lab_number: string
-          lab_ranges: Json
+          lab_ranges: NonNullable<Json>
           lead: number | null
           magnesium: number | null
           maintenance_log_id: string | null
@@ -1653,7 +1675,7 @@ export type Database = {
           oil_changed: boolean | null
           phosphorus: number | null
           potassium: number | null
-          qualifiers: Json
+          qualifiers: NonNullable<Json>
           reference_profile: string
           report_date: string | null
           sample_date: string
@@ -1666,12 +1688,13 @@ export type Database = {
           tbn: number | null
           tin: number | null
           titanium: number | null
-          universal_averages: Json
+          universal_averages: NonNullable<Json>
           updated_at: string
           user_id: string
           water_percent: number | null
           zinc: number | null
         }
+        ComputedFields: never
         Insert: {
           aircraft_id: string
           aluminum?: number | null
@@ -1685,8 +1708,8 @@ export type Database = {
           cst_viscosity_100c?: number | null
           engine_model?: string
           engine_serial?: string
-          extra_results?: Json
-          extraction_warnings?: Json
+          extra_results?: NonNullable<Json>
+          extraction_warnings?: NonNullable<Json>
           flashpoint_f?: number | null
           fuel_percent?: number | null
           fuel_type?: string
@@ -1698,7 +1721,7 @@ export type Database = {
           lab_comments?: string
           lab_name?: string
           lab_number?: string
-          lab_ranges?: Json
+          lab_ranges?: NonNullable<Json>
           lead?: number | null
           magnesium?: number | null
           maintenance_log_id?: string | null
@@ -1711,7 +1734,7 @@ export type Database = {
           oil_changed?: boolean | null
           phosphorus?: number | null
           potassium?: number | null
-          qualifiers?: Json
+          qualifiers?: NonNullable<Json>
           reference_profile?: string
           report_date?: string | null
           sample_date: string
@@ -1724,7 +1747,7 @@ export type Database = {
           tbn?: number | null
           tin?: number | null
           titanium?: number | null
-          universal_averages?: Json
+          universal_averages?: NonNullable<Json>
           updated_at?: string
           user_id: string
           water_percent?: number | null
@@ -1743,8 +1766,8 @@ export type Database = {
           cst_viscosity_100c?: number | null
           engine_model?: string
           engine_serial?: string
-          extra_results?: Json
-          extraction_warnings?: Json
+          extra_results?: NonNullable<Json>
+          extraction_warnings?: NonNullable<Json>
           flashpoint_f?: number | null
           fuel_percent?: number | null
           fuel_type?: string
@@ -1756,7 +1779,7 @@ export type Database = {
           lab_comments?: string
           lab_name?: string
           lab_number?: string
-          lab_ranges?: Json
+          lab_ranges?: NonNullable<Json>
           lead?: number | null
           magnesium?: number | null
           maintenance_log_id?: string | null
@@ -1769,7 +1792,7 @@ export type Database = {
           oil_changed?: boolean | null
           phosphorus?: number | null
           potassium?: number | null
-          qualifiers?: Json
+          qualifiers?: NonNullable<Json>
           reference_profile?: string
           report_date?: string | null
           sample_date?: string
@@ -1782,7 +1805,7 @@ export type Database = {
           tbn?: number | null
           tin?: number | null
           titanium?: number | null
-          universal_averages?: Json
+          universal_averages?: NonNullable<Json>
           updated_at?: string
           user_id?: string
           water_percent?: number | null
@@ -1822,6 +1845,7 @@ export type Database = {
           state_prefecture: string | null
           timezone: string | null
         }
+        ComputedFields: never
         Insert: {
           access_code?: string | null
           city?: string | null
@@ -1889,6 +1913,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           accrual_method?: Database["public"]["Enums"]["reserve_accrual_method"]
           aircraft_id: string
@@ -1993,6 +2018,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           aircraft_id: string
           cost?: number | null
@@ -2075,6 +2101,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           aircraft_id: string
           allocate_over_time?: boolean
@@ -2166,6 +2193,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -2187,6 +2215,7 @@ export type Database = {
           display_name: string | null
           id: string | null
         }
+        ComputedFields: never
         Insert: {
           display_name?: string | null
           id?: string | null
@@ -2199,7 +2228,10 @@ export type Database = {
       }
     }
     Functions: {
-      generate_commitment_transactions: { Args: never; Returns: number }
+      generate_commitment_transactions: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
