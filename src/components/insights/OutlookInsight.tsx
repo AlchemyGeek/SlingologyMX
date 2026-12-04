@@ -10,7 +10,15 @@ import { Calendar as CalendarIcon, Info, AlertCircle, Settings2 } from "lucide-r
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
-import { Input } from "@/components/ui/input";
+import { Slider } from "@/components/ui/slider";
+import {
+  USAGE_SLIDER_MIN,
+  USAGE_SLIDER_MAX,
+  USAGE_SLIDER_STEP,
+  snapHoursPerYear,
+  dailyRateToHoursPerYear,
+  hoursForPeriod,
+} from "@/lib/usageSlider";
 import { Label } from "@/components/ui/label";
 import {
   Popover,
@@ -73,7 +81,7 @@ interface UsageProjection {
   hoursPerMonth: number;
   totalHours: number;
   source: "calculated" | "manual";
-  confidence: "high" | "low";
+  confidence: "high" | "medium" | "low";
   explanation: string;
 }
 
@@ -170,12 +178,16 @@ export function OutlookInsight({ onBack, userId }: OutlookInsightProps) {
   const [customEndDate, setCustomEndDate] = useState<Date>();
   const [counterType, setCounterType] = useState<CounterType>("tach");
   
-  // Usage controls
-  const [useManualUsage, setUseManualUsage] = useState(false);
-  const [appliedManualHours, setAppliedManualHours] = useState<string>(""); // Actually used for calculations
-  const [draftManualHours, setDraftManualHours] = useState<string>(""); // For input while popover is open
-  const [usagePopoverOpen, setUsagePopoverOpen] = useState(false);
-  
+  // Usage controls (hours per year slider)
+  const [autoUsage, setAutoUsage] = useState<{
+    hoursPerYear: number;
+    confidence: "high" | "medium" | "low";
+    explanation: string;
+    insufficient: boolean;
+  } | null>(null);
+  const [overrideHoursPerYear, setOverrideHoursPerYear] = useState<number | null>(null);
+  const [debouncedOverride, setDebouncedOverride] = useState<number | null>(null);
+
   // Data
   const [loading, setLoading] = useState(true);
   const [usageProjection, setUsageProjection] = useState<UsageProjection | null>(null);
@@ -197,55 +209,59 @@ export function OutlookInsight({ onBack, userId }: OutlookInsightProps) {
   const startDateStr = format(dateRange.start, "yyyy-MM-dd");
   const endDateStr = format(dateRange.end, "yyyy-MM-dd");
 
-  // Calculate usage projection
+  // Calculate auto usage (last 360 days) for the slider default
   const calculateUsage = useCallback(async () => {
     if (!selectedAircraft?.id) return;
-
-    // If manual mode and valid input, use that
-    if (useManualUsage && appliedManualHours) {
-      const hpm = parseFloat(appliedManualHours);
-      if (!isNaN(hpm) && hpm >= 0) {
-        setUsageProjection({
-          hoursPerMonth: hpm,
-          totalHours: hpm * forecastMonths,
-          source: "manual",
-          confidence: "high",
-          explanation: "Based on your manual input",
-        });
-        return;
-      }
-    }
-
+    setOverrideHoursPerYear(null);
+    setDebouncedOverride(null);
     try {
       const log = await fetchCounterLog(selectedAircraft.id, counterType);
-      const usageRate = calculateUsageRate(log, 90);
-
+      const usageRate = calculateUsageRate(log, 360);
       if (!usageRate || usageRate.rate <= 0) {
-        setUsageProjection({
-          hoursPerMonth: 0,
-          totalHours: 0,
-          source: "calculated",
+        setAutoUsage({
+          hoursPerYear: USAGE_SLIDER_MIN,
           confidence: "low",
-          explanation: "Insufficient usage data. Enter hours manually or record counter values.",
+          explanation: "Insufficient usage data. Move the slider to set expected hours.",
+          insufficient: true,
         });
         return;
       }
-
-      // Convert rate per day to per month (avg 30.44 days/month)
-      const hoursPerMonth = usageRate.rate * 30.44;
-
-      setUsageProjection({
-        hoursPerMonth: Math.round(hoursPerMonth * 10) / 10,
-        totalHours: Math.round(hoursPerMonth * forecastMonths * 10) / 10,
-        source: "calculated",
+      setAutoUsage({
+        hoursPerYear: snapHoursPerYear(dailyRateToHoursPerYear(usageRate.rate)),
         confidence: usageRate.confidence,
         explanation: `Based on average usage from the last ${usageRate.windowDays} days`,
+        insufficient: false,
       });
     } catch (err) {
       console.error("Error calculating usage:", err);
-      setUsageProjection(null);
+      setAutoUsage(null);
     }
-  }, [selectedAircraft?.id, counterType, useManualUsage, appliedManualHours, forecastMonths]);
+  }, [selectedAircraft?.id, counterType]);
+
+  // Debounce slider changes before recalculating costs
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedOverride(overrideHoursPerYear), 250);
+    return () => clearTimeout(t);
+  }, [overrideHoursPerYear]);
+
+  // Build usage projection from the effective hours/year
+  useEffect(() => {
+    if (!autoUsage) {
+      setUsageProjection(null);
+      return;
+    }
+    const isManual = debouncedOverride !== null;
+    const hoursPerYear = isManual ? debouncedOverride : autoUsage.hoursPerYear;
+    setUsageProjection({
+      hoursPerMonth: Math.round((hoursPerYear / 12) * 10) / 10,
+      totalHours: hoursForPeriod(hoursPerYear, forecastMonths),
+      source: isManual ? "manual" : "calculated",
+      confidence: isManual ? "high" : autoUsage.confidence,
+      explanation: isManual ? "Set with the usage slider" : autoUsage.explanation,
+    });
+  }, [autoUsage, debouncedOverride, forecastMonths]);
+
+  const sliderHoursPerYear = overrideHoursPerYear ?? autoUsage?.hoursPerYear ?? USAGE_SLIDER_MIN;
 
   // Fetch historical variable cost per hour by category (last 90 days)
   const fetchHistoricalCostPerHour = useCallback(async () => {
@@ -623,9 +639,9 @@ export function OutlookInsight({ onBack, userId }: OutlookInsightProps) {
     
     if (usageProjection) {
       if (usageProjection.source === "manual") {
-        list.push(`Usage forecast: ${usageProjection.hoursPerMonth} hours/month (manual input)`);
+        list.push(`Usage forecast: ${Math.round(usageProjection.hoursPerMonth * 12)} hours/year (set by you)`);
       } else {
-        list.push(`Usage forecast: ${usageProjection.hoursPerMonth.toFixed(1)} hours/month (${usageProjection.explanation})`);
+        list.push(`Usage forecast: ${Math.round(usageProjection.hoursPerMonth * 12)} hours/year (auto — ${usageProjection.explanation})`);
       }
     }
     
@@ -1001,99 +1017,50 @@ export function OutlookInsight({ onBack, userId }: OutlookInsightProps) {
             </SelectContent>
           </Select>
 
-          {/* Usage Override Popover */}
-          <Popover 
-            open={usagePopoverOpen} 
-            onOpenChange={(open) => {
-              if (open) {
-                // Sync draft with applied value when opening
-                setDraftManualHours(appliedManualHours);
-              }
-              setUsagePopoverOpen(open);
-            }}
-          >
-            <PopoverTrigger asChild>
-              <Button variant="outline" size="sm" className="gap-2">
-                <Settings2 className="h-4 w-4" />
-                Usage
-                {useManualUsage && <span className="text-primary">(Manual)</span>}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent 
-              className="w-72" 
-              align="start"
-              onInteractOutside={(e) => {
-                // Only close if clicking outside the popover content
-                e.preventDefault();
-              }}
-            >
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label>Usage Forecast Mode</Label>
-                  <div className="flex rounded-md border overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => setUseManualUsage(false)}
-                      className={cn(
-                        "flex-1 px-3 py-2 text-sm font-medium transition-colors",
-                        !useManualUsage 
-                          ? "bg-primary text-primary-foreground" 
-                          : "bg-muted/50 hover:bg-muted"
-                      )}
-                    >
-                      Auto
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setUseManualUsage(true)}
-                      className={cn(
-                        "flex-1 px-3 py-2 text-sm font-medium transition-colors border-l",
-                        useManualUsage 
-                          ? "bg-primary text-primary-foreground" 
-                          : "bg-muted/50 hover:bg-muted"
-                      )}
-                    >
-                      Manual
-                    </button>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {useManualUsage 
-                      ? "Enter your expected monthly flight hours" 
-                      : "Calculated from last 90 days of history"}
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="manual-hours">Hours per month</Label>
-                  <Input
-                    id="manual-hours"
-                    type="number"
-                    min="0"
-                    step="0.1"
-                    value={draftManualHours}
-                    onChange={(e) => setDraftManualHours(e.target.value)}
-                    placeholder="e.g. 10"
-                    disabled={!useManualUsage}
-                  />
-                </div>
-
-                <Button 
-                  size="sm" 
-                  className="w-full"
-                  onClick={() => {
-                    setAppliedManualHours(draftManualHours);
-                    setUsagePopoverOpen(false);
-                  }}
-                >
-                  Apply
-                </Button>
-              </div>
-            </PopoverContent>
-          </Popover>
-
-          <span className="text-sm text-muted-foreground ml-auto">
+          <span className="text-sm text-muted-foreground md:ml-auto">
             {format(dateRange.start, "MMM d, yyyy")} – {format(dateRange.end, "MMM d, yyyy")}
           </span>
+        </div>
+
+        {/* Usage slider */}
+        <div className="rounded-lg border p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label htmlFor="usage-slider" className="flex items-center gap-2">
+              <Settings2 className="h-4 w-4" />
+              Usage
+            </Label>
+            <div className="flex items-center gap-3 text-sm">
+              <span className="font-semibold tabular-nums">{sliderHoursPerYear} hrs/year</span>
+              <span className="text-muted-foreground">(≈{(sliderHoursPerYear / 12).toFixed(1)} hrs/month)</span>
+              <span className={cn("text-xs px-2 py-0.5 rounded-full", overrideHoursPerYear === null ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary")}>
+                {overrideHoursPerYear === null ? "Auto" : "Custom"}
+              </span>
+              {overrideHoursPerYear !== null && (
+                <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setOverrideHoursPerYear(null)}>
+                  Reset to auto
+                </Button>
+              )}
+            </div>
+          </div>
+          <Slider
+            id="usage-slider"
+            aria-label="Usage hours per year"
+            min={USAGE_SLIDER_MIN}
+            max={USAGE_SLIDER_MAX}
+            step={USAGE_SLIDER_STEP}
+            value={[sliderHoursPerYear]}
+            onValueChange={(v) => setOverrideHoursPerYear(v[0])}
+            disabled={!autoUsage}
+          />
+          <div className="flex justify-between text-xs text-muted-foreground">
+            <span>{USAGE_SLIDER_MIN} hrs</span>
+            <span>
+              {autoUsage?.insufficient
+                ? "Not enough history to calculate — move the slider to set your expected hours"
+                : `Auto: ${autoUsage?.hoursPerYear ?? "—"} hrs/year from the last 360 days`}
+            </span>
+            <span>{USAGE_SLIDER_MAX} hrs</span>
+          </div>
         </div>
 
         {/* Low confidence warning */}
