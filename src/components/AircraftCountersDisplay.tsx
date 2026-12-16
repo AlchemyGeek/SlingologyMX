@@ -126,11 +126,11 @@ const AircraftCountersDisplay = ({ counters, loading, userId, aircraftId, onUpda
             </Tooltip>
           </div>
         </div>
-        <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+        <div className="mt-3 flex items-center gap-2 pl-4 text-xs text-muted-foreground sm:pl-7">
           <CornerDownRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>Component hours · follows Tach</span>
         </div>
-        <dl className="mt-2 grid grid-cols-3 divide-x divide-border/60 border-b border-border pb-3">
+        <dl className="mt-2 grid grid-cols-3 divide-x divide-border/60 border-b border-border pb-3 pl-4 pr-3 sm:pl-7">
           {derivedConfig.map((config, index) => (
             <div key={config.key} className={`min-w-0 ${index === 0 ? "pr-2" : "px-2 sm:px-4"}`}>
               <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">{config.label}</dt>
