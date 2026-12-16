@@ -36,6 +36,13 @@
       "when": 1794679756854,
       "tag": "0004_cylinder_compression",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797460110543,
+      "tag": "0005_mcp_connector_settings_and_access_log",
+      "breakpoints": true
     }
   ]
 }
