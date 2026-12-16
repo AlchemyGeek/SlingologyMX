@@ -92,8 +92,8 @@ const AircraftCountersDisplay = ({ counters, loading, userId, aircraftId, onUpda
           <div className="pointer-events-none absolute inset-y-0 left-0 w-1 rounded-l-xl bg-gradient-to-b from-primary/80 via-primary/40 to-primary/5" aria-hidden="true" />
           <div className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-primary/5 blur-2xl" aria-hidden="true" />
           <div className="flex items-start gap-3 py-4 pl-4 pr-3 sm:py-5 sm:pl-7">
-            <div className={`flex min-w-0 flex-1 flex-col gap-4 ${hideHobbs ? "lg:flex-row lg:gap-6" : ""}`}>
-            <dl className={`grid min-w-0 ${hideHobbs ? "grid-cols-1 lg:w-56 lg:shrink-0" : "grid-cols-2 divide-x divide-border/60"} gap-y-3 sm:gap-y-4`}>
+            <div className="flex min-w-0 flex-1 items-start gap-3 sm:gap-5">
+            <dl className={`grid shrink-0 ${hideHobbs ? "grid-cols-1" : "grid-cols-2 divide-x divide-border/60"}`}>
               {primaryConfig.map((config, index) => (
                 <div key={config.key} className={`min-w-0 ${!hideHobbs ? (index === 0 ? "pr-3 sm:pr-5" : "pl-3 sm:pl-5") : ""}`}>
                   <dt className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
@@ -102,7 +102,7 @@ const AircraftCountersDisplay = ({ counters, loading, userId, aircraftId, onUpda
                     {config.key === "tach" && <span className="rounded-full border border-primary/30 bg-primary/10 px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide text-primary">Primary</span>}
                   </dt>
                   <dd className="mt-1.5 flex flex-wrap items-baseline gap-x-2">
-                    <span className="text-4xl sm:text-5xl font-semibold tabular-nums tracking-tight break-all">{reading(config.key)}</span>
+                    <span className="text-3xl sm:text-5xl font-semibold tabular-nums tracking-tight">{reading(config.key)}</span>
                     <span className="text-xs text-muted-foreground">hrs</span>
                   </dd>
                   {ownerHours(config.key) !== null && <dd className="mt-1 text-xs text-muted-foreground">Owner: {ownerHours(config.key)} hrs</dd>}
@@ -113,7 +113,7 @@ const AircraftCountersDisplay = ({ counters, loading, userId, aircraftId, onUpda
               countdowns={tachCountdowns}
               loading={loading}
               onOpen={onOpenNotification}
-              className={`border-t border-border/60 pt-3 ${hideHobbs ? "lg:flex-1 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0" : ""}`}
+              className="flex-1 border-l border-border/60 pl-3 sm:pl-5"
             />
             </div>
             <Tooltip>
