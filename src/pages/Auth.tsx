@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { Eye, EyeOff } from "lucide-react";
+import { clearReturnPath, consentReturnPath, peekReturnPath, rememberReturnPath } from "@/lib/oauth-return-path";
 import slingologyIcon from "@/assets/slingology-icon.png";
 
 type AuthView = "choice" | "login" | "signup" | "forgot-password" | "reset-password";
@@ -70,6 +71,15 @@ const Auth = () => {
     // Check URL hash FIRST, synchronously, before any async operations
     const hashParams = new URLSearchParams(window.location.hash.substring(1));
     const type = hashParams.get('type');
+
+    // A connection request (for example from Claude) arrives as ?next=...; keep it
+    // through sign-in and the disclaimer so the owner returns to the approval screen.
+    const returnPath = consentReturnPath(new URLSearchParams(window.location.search).get("next"));
+    if (returnPath) {
+      rememberReturnPath(returnPath);
+    } else if (type !== 'recovery') {
+      clearReturnPath();
+    }
     
     if (type === 'recovery') {
       isRecoveryModeRef.current = true;
@@ -202,11 +212,14 @@ const Auth = () => {
     setLoading(true);
 
     try {
+      const returnPath = peekReturnPath();
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/auth`,
+          emailRedirectTo: returnPath
+            ? `${window.location.origin}/auth?next=${encodeURIComponent(returnPath)}`
+            : `${window.location.origin}/auth`,
           data: {
             name: name.trim(),
             display_name: displayName.trim() || null,

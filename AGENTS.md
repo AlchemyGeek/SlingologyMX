@@ -7,3 +7,5 @@
 - Oil samples participate in the existing backup pipeline after maintenance records, with fresh IDs, remapped maintenance links and aircraft-scoped duplicate detection.
 - Oil engine correlation preserves report identity; only unique installed model matches may supply missing serials, while archived engines match by explicit serial for historical samples.
 - Receipt scanning (transactions, maintenance) runs in the extract-receipt edge function, transient like oil PDFs; it only pre-fills form fields for user review and shares the AI pause state with oil scanning.
+- The read-only MCP server (`src/lib/mcp/`) is OAuth-only, acts as the caller with an explicit owner filter on every query, and is driven by the record catalog; `supabase/functions/mcp/` is generated, so new record types are catalog entries and nothing there writes records.
+- The MCP server version in `src/lib/mcp/index.ts` follows the app version, so a version bump updates it and re-extracts the manifest.

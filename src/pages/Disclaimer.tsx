@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AlertTriangle, Shield } from "lucide-react";
+import { peekReturnPath } from "@/lib/oauth-return-path";
 import slingologyIcon from "@/assets/slingology-icon.png";
 
 const Disclaimer = () => {
@@ -23,7 +24,7 @@ const Disclaimer = () => {
       // Check if user has already acknowledged the disclaimer this session
       const acknowledged = sessionStorage.getItem("disclaimer_acknowledged");
       if (acknowledged === "true") {
-        navigate("/dashboard");
+        navigate(peekReturnPath() ?? "/dashboard");
         return;
       }
 
@@ -35,7 +36,7 @@ const Disclaimer = () => {
 
   const handleAcknowledge = () => {
     sessionStorage.setItem("disclaimer_acknowledged", "true");
-    navigate("/dashboard");
+    navigate(peekReturnPath() ?? "/dashboard");
   };
 
   if (loading) {

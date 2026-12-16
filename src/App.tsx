@@ -15,6 +15,7 @@ import BugReports from "./pages/BugReports";
 import Profile from "./pages/Profile";
 import Disclaimer from "./pages/Disclaimer";
 import DataManagement from "./pages/DataManagement";
+import OAuthConsent from "./pages/OAuthConsent";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -47,6 +48,7 @@ function AppContent() {
         <Route path="/bug-reports" element={<BugReports />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/data-management" element={<DataManagement />} />
+        <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
         {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
         <Route path="*" element={<NotFound />} />
       </Routes>

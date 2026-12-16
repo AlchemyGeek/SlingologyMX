@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LogOut, ArrowLeft, Save, User as UserIcon, Users, Plane, Key } from "lucide-react";
 import { UserIntegrationsList } from "@/components/UserIntegrationsList";
+import { ClaudeConnectorSettings } from "@/components/ClaudeConnectorSettings";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import slingologyIcon from "@/assets/slingology-icon.png";
@@ -401,7 +402,10 @@ const Profile = () => {
               <AircraftManagement userId={user.id} />
             </TabsContent>
             <TabsContent value="integrations" className="max-w-2xl">
-              <UserIntegrationsList />
+              <div className="space-y-6">
+                <ClaudeConnectorSettings />
+                <UserIntegrationsList />
+              </div>
             </TabsContent>
             <TabsContent value="users" className="max-w-4xl">
               <UserManagement />
@@ -435,7 +439,10 @@ const Profile = () => {
               <AircraftManagement userId={user.id} />
             </TabsContent>
             <TabsContent value="integrations" className="max-w-2xl">
-              <UserIntegrationsList />
+              <div className="space-y-6">
+                <ClaudeConnectorSettings />
+                <UserIntegrationsList />
+              </div>
             </TabsContent>
           </Tabs>
         )}

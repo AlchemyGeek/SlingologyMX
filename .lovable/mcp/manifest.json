@@ -1,0 +1,244 @@
+{
+  "version": 1,
+  "sdk_version": "3.7.1",
+  "path": "/functions/v1/mcp",
+  "auth": {
+    "type": "oauth",
+    "issuer": "https://vmzxpqztavxabwsiisau.supabase.co/auth/v1",
+    "accepted_audiences": [
+      "authenticated"
+    ]
+  },
+  "mcp": {
+    "server": {
+      "name": "slingologymx",
+      "version": "26.11.03",
+      "title": "SlingologyMX"
+    },
+    "tools": [
+      {
+        "name": "guide",
+        "title": "Guide",
+        "description": "What this server is, that it is read-only, the tool list and the field conventions. Call once per conversation.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "aircraft_list",
+        "title": "List aircraft",
+        "description": "The signed-in owner's aircraft with registration, make and model, engine model and serial where known, and the latest counter readings.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "record_types",
+        "title": "List record types",
+        "description": "Every kind of record MX holds for one aircraft, each with a stable type key, label, description, fields and the number of records.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "aircraft_id": {
+              "type": "string",
+              "description": "Aircraft id from aircraft_list."
+            }
+          },
+          "required": [
+            "aircraft_id"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "records_list",
+        "title": "List records of one type",
+        "description": "Records of one type for one aircraft, newest first, optionally limited by date range and free text. Returns total and next_offset.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "aircraft_id": {
+              "type": "string",
+              "description": "Aircraft id from aircraft_list."
+            },
+            "type": {
+              "type": "string",
+              "description": "Record type key from record_types, for example maintenance."
+            },
+            "date_from": {
+              "type": "string",
+              "description": "Earliest date, YYYY-MM-DD, inclusive."
+            },
+            "date_to": {
+              "type": "string",
+              "description": "Latest date, YYYY-MM-DD, inclusive."
+            },
+            "text": {
+              "type": "string",
+              "description": "Words to find in the type's free-text fields."
+            },
+            "limit": {
+              "type": "number",
+              "description": "Records per page; default 25, maximum 100."
+            },
+            "offset": {
+              "type": "number",
+              "description": "Records to skip; use next_offset from the previous page."
+            }
+          },
+          "required": [
+            "aircraft_id",
+            "type"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "record_get",
+        "title": "Get one record",
+        "description": "One record in full, including long text, detail-only fields and the names (not contents) of attachments.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Record id as returned by the list tools, for example maintenance:1b2c..."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "records_search",
+        "title": "Search all records",
+        "description": "Free-text search across every record type for one aircraft, newest first, with the type on each record.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "aircraft_id": {
+              "type": "string",
+              "description": "Aircraft id from aircraft_list."
+            },
+            "text": {
+              "type": "string",
+              "description": "Words to find, for example governor."
+            },
+            "date_from": {
+              "type": "string",
+              "description": "Earliest date, YYYY-MM-DD, inclusive."
+            },
+            "date_to": {
+              "type": "string",
+              "description": "Latest date, YYYY-MM-DD, inclusive."
+            },
+            "limit": {
+              "type": "number",
+              "description": "Records per page; default 25, maximum 100."
+            },
+            "offset": {
+              "type": "number",
+              "description": "Records to skip; use next_offset from the previous page."
+            }
+          },
+          "required": [
+            "aircraft_id",
+            "text"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "timeline",
+        "title": "Timeline",
+        "description": "Every record of every type for one aircraft within a date range, newest first, with the type on each record. Use it for what changed between two dates.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "aircraft_id": {
+              "type": "string",
+              "description": "Aircraft id from aircraft_list."
+            },
+            "date_from": {
+              "type": "string",
+              "description": "Earliest date, YYYY-MM-DD, inclusive."
+            },
+            "date_to": {
+              "type": "string",
+              "description": "Latest date, YYYY-MM-DD, inclusive."
+            },
+            "limit": {
+              "type": "number",
+              "description": "Records per page; default 25, maximum 100."
+            },
+            "offset": {
+              "type": "number",
+              "description": "Records to skip; use next_offset from the previous page."
+            }
+          },
+          "required": [
+            "aircraft_id",
+            "date_from",
+            "date_to"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      }
+    ]
+  }
+}
