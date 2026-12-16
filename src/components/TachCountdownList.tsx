@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Timer } from "lucide-react";
+import { AlertTriangle, Clock, Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TachCountdown, formatCountdownRemaining } from "@/lib/tachCountdowns";
@@ -51,15 +51,17 @@ const TachCountdownList = ({ countdowns, loading, onOpen, className }: TachCount
     <section aria-label="Tach countdowns" className={cn("min-w-0", className)}>
       <div className="flex items-center gap-x-2 whitespace-nowrap text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
         <Timer className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <h3 className="min-w-0 truncate">Coming up on Tach</h3>
+        <h3 className="sr-only sm:not-sr-only sm:shrink-0">Coming up on Tach</h3>
         {overdue > 0 && (
-          <span className="shrink-0 rounded-full bg-destructive/10 px-1.5 py-px text-[10px] font-semibold normal-case tracking-normal text-destructive">
-            {overdue} overdue
+          <span className="shrink-0 rounded-full bg-destructive/10 px-1.5 py-px text-[10px] font-semibold normal-case tracking-normal text-destructive" title={`${overdue} overdue`}>
+            <AlertTriangle className="mr-0.5 inline h-3 w-3 align-[-2px] sm:hidden" aria-hidden="true" />
+            {overdue}<span className="sr-only sm:not-sr-only"> overdue</span>
           </span>
         )}
         {alerting > 0 && (
-          <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-px text-[10px] font-semibold normal-case tracking-normal text-amber-700 dark:text-amber-400">
-            {alerting} due soon
+          <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-px text-[10px] font-semibold normal-case tracking-normal text-amber-700 dark:text-amber-400" title={`${alerting} due soon`}>
+            <Clock className="mr-0.5 inline h-3 w-3 align-[-2px] sm:hidden" aria-hidden="true" />
+            {alerting}<span className="sr-only sm:not-sr-only"> due soon</span>
           </span>
         )}
         {countdowns.length > 0 && (
@@ -69,7 +71,7 @@ const TachCountdownList = ({ countdowns, loading, onOpen, className }: TachCount
                 type="button"
                 className="ml-auto shrink-0 rounded px-1 text-[11px] font-medium normal-case tracking-normal text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                View all ({countdowns.length})
+                <span className="sr-only sm:not-sr-only">View </span><span className="capitalize sm:normal-case">all</span> ({countdowns.length})
               </button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] p-2">
