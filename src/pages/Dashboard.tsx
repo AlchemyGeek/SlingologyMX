@@ -24,6 +24,7 @@ import { InsightsPanel } from "@/components/InsightsPanel";
 import AircraftCountersDisplay from "@/components/AircraftCountersDisplay";
 import CountersPanel from "@/components/CountersPanel";
 import { useAircraftCounters } from "@/hooks/useAircraftCounters";
+import { buildTachCountdowns } from "@/lib/tachCountdowns";
 import { AircraftSwitcher } from "@/components/AircraftSwitcher";
 import { useAircraft } from "@/contexts/AircraftContext";
 import { useAdminNotifications } from "@/hooks/useAdminNotifications";
@@ -158,6 +159,22 @@ const Dashboard = () => {
       }
     });
   }, [activeNotifications, counters]);
+
+  const tachCountdowns = useMemo(
+    () =>
+      buildTachCountdowns(
+        activeNotifications,
+        counters?.isInitialized ? counters.tach : null,
+        selectedAircraft?.id,
+      ),
+    [activeNotifications, counters?.isInitialized, counters?.tach, selectedAircraft?.id],
+  );
+
+  const openNotification = (id: string) => {
+    setNotificationsOverdueOnly(false);
+    setFocusRecord({ view: "notifications", id });
+    setActiveView("notifications");
+  };
 
   useEffect(() => {
     const {
@@ -422,6 +439,8 @@ const Dashboard = () => {
               onUpdateCounter={updateCounter}
               onUpdateAllCounters={(updates) => updateAllCounters(updates, "Dashboard")}
               onRefetch={refetch}
+              tachCountdowns={tachCountdowns}
+              onOpenNotification={openNotification}
             />
 
               <div className="bg-card rounded-lg border p-3 sm:p-6">
