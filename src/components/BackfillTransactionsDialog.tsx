@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
-import { format, addWeeks, addMonths } from "date-fns";
+import { format } from "date-fns";
+import { commitmentOccurrencesBetween } from "@/lib/commitmentSchedule";
 import {
   Dialog,
   DialogContent,
@@ -116,61 +117,12 @@ export const calculateMissedOccurrences = (
   recurrence: string,
   finalDate?: Date | null
 ): Date[] => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const dates: Date[] = [];
-  let current = new Date(initialDate);
-  current.setHours(0, 0, 0, 0);
-
-  // If initial date is in the future, no missed occurrences
-  if (current > today) {
-    return [];
-  }
-
-  // Non-recurring commitments only have one occurrence
-  if (recurrence === "None") {
-    if (current <= today) {
-      if (!finalDate || current <= finalDate) {
-        dates.push(new Date(current));
-      }
-    }
-    return dates;
-  }
-
-  // Calculate all occurrences from initial date up to today
-  while (current <= today) {
-    // Check if within final date bounds
-    if (!finalDate || current <= finalDate) {
-      dates.push(new Date(current));
-    }
-
-    // Move to next occurrence
-    switch (recurrence) {
-      case "Weekly":
-        current = addWeeks(current, 1);
-        break;
-      case "Bi-Monthly":
-        current = addWeeks(current, 2);
-        break;
-      case "Monthly":
-        current = addMonths(current, 1);
-        break;
-      case "Quarterly":
-        current = addMonths(current, 3);
-        break;
-      case "Semi-Annual":
-        current = addMonths(current, 6);
-        break;
-      case "Yearly":
-        current = addMonths(current, 12);
-        break;
-      default:
-        return dates;
-    }
-  }
-
-  return dates;
+  // Past occurrences come from the shared Commitment schedule, first date through today.
+  return commitmentOccurrencesBetween(initialDate, recurrence, {
+    from: initialDate,
+    to: new Date(),
+    finalDate,
+  });
 };
 
 export default BackfillTransactionsDialog;

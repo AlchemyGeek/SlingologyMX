@@ -132,17 +132,6 @@ function getDateRange(period: TimeframePeriod, customStart?: Date, customEnd?: D
   }
 }
 
-function getRecurrenceMonths(recurrence: string): number {
-  switch (recurrence) {
-    case "Weekly": return 0.25;
-    case "Bi-Monthly": return 0.5;
-    case "Monthly": return 1;
-    case "Quarterly": return 3;
-    case "Semi-Annual": return 6;
-    case "Yearly": return 12;
-    default: return 12;
-  }
-}
 
 export function TrueCostInsight({ onBack, userId }: TrueCostInsightProps) {
   const { selectedAircraft } = useAircraft();

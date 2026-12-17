@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { format, addYears, addMonths, endOfYear, differenceInDays, differenceInMonths } from "date-fns";
+import { format, addDays, addYears, addMonths, endOfYear, differenceInDays, differenceInMonths } from "date-fns";
+import { commitmentOccurrencesBetween } from "@/lib/commitmentSchedule";
+import { parseLocalDate } from "@/lib/utils";
 import { InsightContainer, DisplayMode } from "./InsightContainer";
 import { Card, CardContent } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
@@ -120,18 +122,6 @@ const BREAKDOWN_COLORS = {
   fixed: "hsl(160, 70%, 50%)",
   deferred: "hsl(30, 70%, 50%)",
 };
-
-function getRecurrenceMonths(recurrence: string): number {
-  switch (recurrence) {
-    case "Weekly": return 0.25;
-    case "Bi-Monthly": return 0.5;
-    case "Monthly": return 1;
-    case "Quarterly": return 3;
-    case "Semi-Annual": return 6;
-    case "Yearly": return 12;
-    default: return 12;
-  }
-}
 
 function getForecastDateRange(period: ForecastPeriod, customStart?: Date, customEnd?: Date): { start: Date; end: Date } {
   const today = new Date();
@@ -367,30 +357,19 @@ export function OutlookInsight({ onBack, userId }: OutlookInsightProps) {
       subscriptions.forEach((sub) => {
         if (!sub.cost || sub.cost <= 0) return;
 
-        const recurrenceMonths = getRecurrenceMonths(sub.recurrence);
-        const subStart = sub.initial_date ? new Date(sub.initial_date) : null;
+        if (!sub.initial_date) return;
 
-        // Determine the effective date range for this commitment
-        // Start: later of commitment initial_date or forecast start
-        // End: forecast end. A commitment still active at forecast start is
-        // assumed to renew at its current rate, so a final_date that falls
+        // Count the Commitment's real due dates inside the forecast, from the same
+        // schedule its reminders and transactions use. A commitment still active at
+        // forecast start is assumed to renew at its current rate, so a final_date
         // inside the window does not cut the forecast short. (Commitments that
         // already ended before the window are excluded by the query above.)
-        const effectiveStart = subStart && subStart > dateRange.start ? subStart : dateRange.start;
-        const effectiveEnd = dateRange.end;
-
-        // Skip if commitment starts after the forecast ends
-        if (effectiveEnd <= effectiveStart) return;
-        
-        // Calculate the prorated cost for the forecast period
-        // Cost per month = (cost / recurrenceMonths)
-        // Total = cost per month * months in effective period
-        const effectiveDays = differenceInDays(effectiveEnd, effectiveStart);
-        const effectiveMonths = effectiveDays / 30.44; // Average days per month
-        
-        // Monthly cost from this commitment
-        const costPerMonth = sub.cost / recurrenceMonths;
-        const proratedCost = costPerMonth * effectiveMonths;
+        const lastDay = forecastPeriod === "rolling-12" ? addDays(dateRange.end, -1) : dateRange.end;
+        const occurrences = commitmentOccurrencesBetween(parseLocalDate(sub.initial_date), sub.recurrence, {
+          from: dateRange.start,
+          to: lastDay,
+        }).length;
+        const proratedCost = sub.cost * occurrences;
 
         if (proratedCost > 0) {
           items.push({
@@ -650,7 +629,7 @@ export function OutlookInsight({ onBack, userId }: OutlookInsightProps) {
       list.push(`Fuel, oil & travel derived from recent ${formatCurrency(totalHistoricalCostPerHour, currency)}/hr average`);
     }
     
-    list.push("Commitment renewals assumed to continue at current rates");
+    list.push("Commitments counted on their actual due dates in the period; renewals assumed to continue at current rates");
     list.push("Scheduled maintenance projected from recurring tasks (next due dates/hours)");
     list.push("Unscheduled maintenance is not forecast");
     list.push("Reserve accruals calculated using straight-line method");

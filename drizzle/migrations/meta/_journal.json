@@ -43,6 +43,13 @@
       "when": 1797460110543,
       "tag": "0005_mcp_connector_settings_and_access_log",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797487102203,
+      "tag": "0006_commitment_transactions_shared_schedule",
+      "breakpoints": true
     }
   ]
 }

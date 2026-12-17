@@ -1,4 +1,5 @@
 import { addRecurrence, isRecurring, recurrenceLabel, type RecurrenceSpec } from "@/lib/recurrence";
+import { isRepeatingCommitment, nextCommitmentOccurrence } from "@/lib/commitmentSchedule";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -163,23 +164,38 @@ const ActiveNotificationsPanel = ({ userId, aircraftId, currentCounters, onNotif
 
       if (updateError) throw updateError;
 
-      // Check if this is a subscription-linked notification with recurrence=None
-      // If so, fetch the subscription's recurrence to determine if we should create next instance
+      // A Commitment's reminder moves to the Commitment's own next occurrence (the same
+      // schedule its transactions use), never an earlier date than today.
       let effectiveRecurrence: RecurrenceSpec = notification;
+      let commitmentNextDate: string | null = null;
+      let commitmentEnded = false;
       if (notification.subscription_id && notification.recurrence === "None") {
         const { data: subscription } = await supabase
           .from("subscriptions")
-          .select("recurrence")
+          .select("recurrence, initial_date, final_date")
           .eq("id", notification.subscription_id)
           .single();
-        
-        if (subscription && subscription.recurrence !== "None") {
-          effectiveRecurrence = { recurrence: subscription.recurrence };
+
+        if (subscription && isRepeatingCommitment(subscription.recurrence)) {
+          const dayAfter = addDays(parseLocalDate(notification.initial_date), 1);
+          const today = new Date();
+          const next = nextCommitmentOccurrence(
+            parseLocalDate(subscription.initial_date),
+            subscription.recurrence,
+            dayAfter > today ? dayAfter : today,
+            subscription.final_date ? parseLocalDate(subscription.final_date) : null,
+          );
+          if (next) {
+            effectiveRecurrence = { recurrence: subscription.recurrence };
+            commitmentNextDate = format(next, "yyyy-MM-dd");
+          } else {
+            commitmentEnded = true;
+          }
         }
       }
 
-      if (isRecurring(effectiveRecurrence)) {
-        const nextDate = calculateNextDate(notification.initial_date, effectiveRecurrence);
+      if (!commitmentEnded && isRecurring(effectiveRecurrence)) {
+        const nextDate = commitmentNextDate ?? calculateNextDate(notification.initial_date, effectiveRecurrence);
         
         const { error: createError } = await supabase
           .from("notifications")

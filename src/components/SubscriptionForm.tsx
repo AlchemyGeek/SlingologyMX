@@ -7,66 +7,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card } from "@/components/ui/card";
 import { DateInput } from "@/components/ui/date-input";
-import { format, addWeeks, addMonths, subMonths, isSameDay } from "date-fns";
+import { format, subMonths, isSameDay } from "date-fns";
+import { nextCommitmentOccurrence } from "@/lib/commitmentSchedule";
 import { parseLocalDate } from "@/lib/utils";
 import { getCurrencySymbol } from "@/lib/currency";
 import { toast } from "sonner";
 import BackfillTransactionsDialog, { calculateMissedOccurrences } from "./BackfillTransactionsDialog";
 
-// Calculate the next occurrence date based on initial_date and recurrence
+// Next occurrence on or after today, from the shared Commitment schedule.
 // Returns null if the next occurrence is past the final_date
-const getNextOccurrence = (initialDate: Date, recurrence: string, finalDate?: Date | null): Date | null => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  
-  let current = new Date(initialDate);
-  current.setHours(0, 0, 0, 0);
-  
-  // If initial date is in the future, check against final date
-  if (current >= today) {
-    if (finalDate) {
-      const final = new Date(finalDate);
-      final.setHours(0, 0, 0, 0);
-      return current <= final ? current : null;
-    }
-    return current;
-  }
-  
-  // Otherwise, calculate the next occurrence
-  while (current < today) {
-    switch (recurrence) {
-      case "Weekly":
-        current = addWeeks(current, 1);
-        break;
-      case "Bi-Monthly":
-        current = addWeeks(current, 2);
-        break;
-      case "Monthly":
-        current = addMonths(current, 1);
-        break;
-      case "Quarterly":
-        current = addMonths(current, 3);
-        break;
-      case "Semi-Annual":
-        current = addMonths(current, 6);
-        break;
-      case "Yearly":
-        current = addMonths(current, 12);
-        break;
-      default:
-        return current;
-    }
-  }
-  
-  // Check if the calculated next occurrence is past the final date
-  if (finalDate) {
-    const final = new Date(finalDate);
-    final.setHours(0, 0, 0, 0);
-    return current <= final ? current : null;
-  }
-  
-  return current;
-};
+const getNextOccurrence = (initialDate: Date, recurrence: string, finalDate?: Date | null): Date | null =>
+  nextCommitmentOccurrence(initialDate, recurrence, new Date(), finalDate);
 
 interface SubscriptionFormProps {
   userId: string;

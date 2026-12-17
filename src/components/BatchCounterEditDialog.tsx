@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { AircraftCounters, NumericCounterKey } from "@/hooks/useAircraftCounters";
 import { TtTrackingMode } from "@/contexts/AircraftContext";
 import { Link2 } from "lucide-react";
+import { applyCounterReading, changedCounters, TACH_DRIVEN_KEYS } from "@/lib/aircraftCounters";
 
 interface CounterModes {
   airframe_tt_mode: TtTrackingMode;
@@ -124,30 +125,35 @@ export function BatchCounterEditDialog({
     }
   }, [open, counters]);
 
-  // Recompute Tach-derived values (and Hobbs when linked) whenever Tach/Hobbs change
+  // Counters this dialog would save for the typed Tach/Hobbs, from the shared calculation
+  // that connected apps also use.
+  const computeNext = (typed: Record<NumericCounterKey, string>) => {
+    const tach = parseFloat(typed.tach);
+    const hobbs = parseFloat(typed.hobbs);
+    return applyCounterReading(
+      originalValues.current,
+      {
+        ...(Number.isFinite(tach) ? { tach } : {}),
+        ...(!linkHobbsToTach && Number.isFinite(hobbs) ? { hobbs } : {}),
+      },
+      { linkHobbsToTach },
+    );
+  };
+
+  // Recompute Tach-derived values (and Hobbs when linked) whenever Tach changes
   useEffect(() => {
     if (!open) return;
-    
+
     setValues(prev => {
+      const next = computeNext(prev);
       const updated = { ...prev };
       if (linkHobbsToTach) updated.hobbs = prev.tach;
-      const ttKeys: NumericCounterKey[] = ["airframe_total_time", "engine_total_time", "prop_total_time"];
-      
-      for (const ttKey of ttKeys) {
-        const mode = getMode(ttKey);
-        if (mode === "hobbs" || mode === "tach") {
-          const sourceKey: NumericCounterKey = mode;
-          const sourceNew = parseFloat(prev[sourceKey]) || 0;
-          const sourceOriginal = originalValues.current[sourceKey];
-          const delta = sourceNew - sourceOriginal;
-          const ttOriginal = originalValues.current[ttKey];
-          updated[ttKey] = Math.max(0, ttOriginal + delta).toFixed(1);
-        }
+      for (const ttKey of TACH_DRIVEN_KEYS as NumericCounterKey[]) {
+        if (isLinked(ttKey)) updated[ttKey] = Number(next[ttKey] ?? 0).toFixed(1);
       }
-      
       return updated;
     });
-  }, [values.hobbs, values.tach, open, counterModes, linkHobbsToTach]);
+  }, [values.tach, open, counterModes, linkHobbsToTach]);
 
   const handleValueChange = (key: NumericCounterKey, value: string) => {
     // Linked counters are read-only — shouldn't reach here but guard anyway
@@ -156,24 +162,23 @@ export function BatchCounterEditDialog({
   };
 
   const handleSave = async () => {
-    // Validate all values
-    const updates: Partial<Pick<AircraftCounters, NumericCounterKey>> = {};
+    // Validate what was typed, then save exactly what the shared calculation produces
     const errors: string[] = [];
+    const next = computeNext(values);
 
     for (const config of counterConfig) {
-      const newValue = parseFloat(values[config.key]);
+      const typed = parseFloat(values[config.key]);
       const currentValue = getCounterValue(counters, config.key);
 
-      if (isNaN(newValue) || newValue < 0) {
+      if (isNaN(typed) || typed < 0) {
         errors.push(`${config.label}: Please enter a valid positive number`);
         continue;
       }
 
       // Linked Hobbs mirrors Tach; skip its own lower-bound checks
-      if (linkHobbsToTach && config.key === "hobbs") {
-        if (newValue !== currentValue) updates.hobbs = newValue;
-        continue;
-      }
+      if (linkHobbsToTach && config.key === "hobbs") continue;
+
+      const newValue = Number(next[config.key] ?? 0);
 
       // Check against initial (acquisition) values
       const initialVal = initialValues?.[config.key] ?? null;
@@ -186,12 +191,12 @@ export function BatchCounterEditDialog({
         errors.push(`${config.label}: Value cannot be less than current (${currentValue.toFixed(1)})`);
         continue;
       }
-
-      // Only include if value changed
-      if (newValue !== currentValue) {
-        updates[config.key] = newValue;
-      }
     }
+
+    const updates: Partial<Pick<AircraftCounters, NumericCounterKey>> = changedCounters(
+      originalValues.current,
+      next,
+    );
 
     if (errors.length > 0) {
       toast.error(errors[0]);

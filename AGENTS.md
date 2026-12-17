@@ -9,3 +9,6 @@
 - Receipt scanning (transactions, maintenance) runs in the extract-receipt edge function, transient like oil PDFs; it only pre-fills form fields for user review and shares the AI pause state with oil scanning.
 - The read-only MCP server (`src/lib/mcp/`) is OAuth-only, acts as the caller with an explicit owner filter on every query, and is driven by the record catalog; `supabase/functions/mcp/` is generated, so new record types are catalog entries and nothing there writes records.
 - The MCP server version in `src/lib/mcp/index.ts` follows the app version, so a version bump updates it and re-extracts the manifest.
+- Counter math lives in `supabase/functions/_shared/tachCounters.ts` (pure, import-free) and is re-exported by `src/lib/aircraftCounters.ts`; the dialog and `integration-counters` both save its output, so only input validation may differ between them.
+- Commitment dates come from `src/lib/commitmentSchedule.ts` (occurrence n counted from the first date); `generate_commitment_transactions` mirrors that rule in SQL, so change both together. Standalone reminders keep `src/lib/recurrence.ts`.
+- `src/lib/backupTables.ts` is the single backup record list for export, file validation, preview and restore; a new table is added there, which makes its restore step in `DataManagement.tsx` a compile-time requirement.

@@ -61,11 +61,11 @@ describe("Oil analysis rules",()=>{
     expect(evaluateOil({reference_profile:"rotax916",fuel_percent:1}).status).toBe("Action Required");
     expect(evaluateOil({reference_profile:"rotax916",insolubles_percent:0.4}).status).toBe("Watch");
   });
-  it("upgrades old backups to 2.1 without modifying history",()=>{
+  it("upgrades old backups without modifying history",()=>{
     const original={version:"2.0",tables:{maintenance_logs:[{id:"history",tach_at_event:123}],oil_analysis_samples:[]}};
     const result=migrateToCurrentVersion(original);
-    expect(result.data?.version).toBe("2.1");
+    expect(result.data?.version).toBe("2.2");
     expect(result.data?.tables.oil_analysis_samples).toEqual([]);
-    expect(result.data?.tables.maintenance_logs).toEqual(original.tables.maintenance_logs);
+    expect(result.data?.tables.maintenance_logs).toEqual([{id:"history",tach_at_event:123,cylinder_compressions:null}]);
   });
 });

@@ -7,6 +7,14 @@
  * 3. Register it in MIGRATIONS array
  */
 
+import {
+  invalidBackupTable,
+  normalizeBackupTables,
+  unrecognizedBackupTables,
+  type BackupTables,
+  type UnrecognizedTable,
+} from "./backupTables";
+
 export const CURRENT_SCHEMA_VERSION = "2.2";
 
 export interface ExportData {
@@ -26,21 +34,8 @@ export interface ExportData {
     cylinder_count?: number;
     compression_warning_threshold?: number;
   } | null;
-  tables: {
-    aircraft_counters: any[];
-    aircraft_counter_history: any[];
-    subscriptions: any[];
-    notifications: any[];
-    maintenance_logs: any[];
-    directives: any[];
-    aircraft_directive_status: any[];
-    directive_history: any[];
-    maintenance_directive_compliance: any[];
-    equipment: any[];
-    transactions: any[];
-    reserves: any[];
-    oil_analysis_samples: any[];
-  };
+  /** One list per record kind in the shared backup list (src/lib/backupTables.ts). */
+  tables: BackupTables;
 }
 
 interface MigrationResult {
@@ -48,6 +43,8 @@ interface MigrationResult {
   data?: ExportData;
   error?: string;
   migrationsApplied: string[];
+  /** Record kinds found in the file that this version cannot restore. */
+  unrecognizedTables?: UnrecognizedTable[];
 }
 
 interface Migration {
@@ -353,55 +350,20 @@ function validateStructure(data: any): { valid: boolean; error?: string } {
     return { valid: false, error: "Missing or invalid 'tables' field" };
   }
   
-  // Check for required tables (allow missing tables, they'll be treated as empty)
-  const expectedTables = [
-    'aircraft_counters',
-    'aircraft_counter_history',
-    'subscriptions',
-    'notifications',
-    'maintenance_logs',
-    'directives',
-    'aircraft_directive_status',
-    'directive_history',
-    'maintenance_directive_compliance',
-    'equipment',
-    'transactions',
-    'reserves',
-    'oil_analysis_samples'
-  ];
-  
-  // Ensure all table entries are arrays
-  for (const table of expectedTables) {
-    if (data.tables[table] !== undefined && !Array.isArray(data.tables[table])) {
-      return { valid: false, error: `Table '${table}' should be an array` };
-    }
+  // Missing kinds are treated as empty; present ones must be lists
+  const invalid = invalidBackupTable(data.tables);
+  if (invalid) {
+    return { valid: false, error: `Table '${invalid}' should be an array` };
   }
-  
+
   return { valid: true };
 }
 
 /**
- * Normalize data structure - ensure all expected tables exist as arrays
+ * Normalize data structure - ensure every kind in the shared backup list exists as an array
  */
 function normalizeData(data: ExportData): ExportData {
-  return {
-    ...data,
-    tables: {
-      aircraft_counters: data.tables.aircraft_counters || [],
-      aircraft_counter_history: data.tables.aircraft_counter_history || [],
-      subscriptions: data.tables.subscriptions || [],
-      notifications: data.tables.notifications || [],
-      maintenance_logs: data.tables.maintenance_logs || [],
-      directives: data.tables.directives || [],
-      aircraft_directive_status: data.tables.aircraft_directive_status || [],
-      directive_history: data.tables.directive_history || [],
-      maintenance_directive_compliance: data.tables.maintenance_directive_compliance || [],
-      equipment: data.tables.equipment || [],
-      transactions: data.tables.transactions || [],
-      reserves: data.tables.reserves || [],
-      oil_analysis_samples: data.tables.oil_analysis_samples || [],
-    }
-  };
+  return { ...data, tables: normalizeBackupTables(data.tables) };
 }
 
 /**
@@ -416,6 +378,7 @@ export function migrateToCurrentVersion(data: any): MigrationResult {
   
   const importVersion = data.version;
   const migrationsApplied: string[] = [];
+  const unrecognizedTables = unrecognizedBackupTables(data.tables);
   
   // Check if version is newer than current (not supported)
   if (compareVersions(importVersion, CURRENT_SCHEMA_VERSION) > 0) {
@@ -431,7 +394,8 @@ export function migrateToCurrentVersion(data: any): MigrationResult {
     return {
       success: true,
       data: normalizeData(data as ExportData),
-      migrationsApplied: []
+      migrationsApplied: [],
+      unrecognizedTables,
     };
   }
   
@@ -445,7 +409,8 @@ export function migrateToCurrentVersion(data: any): MigrationResult {
     return {
       success: true,
       data: normalizeData(data as ExportData),
-      migrationsApplied: [`Legacy import from v${importVersion} (no migrations needed)`]
+      migrationsApplied: [`Legacy import from v${importVersion} (no migrations needed)`],
+      unrecognizedTables,
     };
   }
   
@@ -467,8 +432,10 @@ export function migrateToCurrentVersion(data: any): MigrationResult {
   
   return {
     success: true,
-    data: migratedData,
-    migrationsApplied
+    // A migration that rebuilds `tables` must not lose a kind: normalize again at the end
+    data: normalizeData(migratedData),
+    migrationsApplied,
+    unrecognizedTables,
   };
 }
 

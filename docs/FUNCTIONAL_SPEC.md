@@ -566,7 +566,8 @@ Header: `X-API-Key: <raw-key>` (same per-aircraft key)
 - `change_date` is optional (`YYYY-MM-DD`), defaults to today.
 - No `external_id` is used on this endpoint.
 - Values that would decrease an existing counter are rejected with `400`.
-- Total-time counters configured as linked to Hobbs or Tach are derived automatically from the incoming delta and cannot be set directly.
+- Hours use the same calculation as Edit All Counters: when the request changes Tach, Airframe, Engine and Prop TT move by the same amount and any totals sent with it are ignored; Hobbs mirrors Tach on aircraft that track Tach only. Totals sent without a Tach change are stored as sent.
+- A request that changes nothing returns `200` with `"status": "unchanged"` and writes no history entry.
 - Global counters are updated and a counter history entry is written with source `Integration`.
 - Success returns `200` with the resulting counter values.
 

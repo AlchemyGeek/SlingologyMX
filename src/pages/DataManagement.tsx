@@ -43,38 +43,19 @@ import {
   migrateToCurrentVersion, 
   getVersionInfo 
 } from "@/lib/schemaMigrations";
+import {
+  BACKUP_TABLES,
+  backupTableLabels,
+  countBackupRecords,
+  emptyRecordCounts,
+  totalRecords,
+  type BackupTableKey,
+  type RecordCounts,
+  type UnrecognizedTable,
+} from "@/lib/backupTables";
+import { fetchBackupTables } from "@/lib/backupData";
 
-interface RecordCounts {
-  aircraft_counters: number;
-  aircraft_counter_history: number;
-  subscriptions: number;
-  notifications: number;
-  maintenance_logs: number;
-  directives: number;
-  aircraft_directive_status: number;
-  directive_history: number;
-  maintenance_directive_compliance: number;
-  equipment: number;
-  transactions: number;
-  reserves: number;
-  oil_analysis_samples: number;
-}
-
-const tableDisplayNames: Record<string, string> = {
-  aircraft_counters: "Aircraft Counters",
-  aircraft_counter_history: "Counter History",
-  subscriptions: "Subscriptions",
-  notifications: "Notifications",
-  maintenance_logs: "Maintenance Logs",
-  directives: "Directives",
-  aircraft_directive_status: "Directive Status",
-  directive_history: "Directive History",
-  maintenance_directive_compliance: "Compliance Records",
-  equipment: "Equipment",
-  transactions: "Transactions",
-  reserves: "Reserves",
-  oil_analysis_samples: "Oil Analysis Samples",
-};
+const tableDisplayNames = backupTableLabels;
 
 const DataManagement = () => {
   const navigate = useNavigate();
@@ -87,8 +68,9 @@ const DataManagement = () => {
   const [exportCounts, setExportCounts] = useState<RecordCounts | null>(null);
   const [importCounts, setImportCounts] = useState<RecordCounts | null>(null);
   const [importPreview, setImportPreview] = useState<ExportData | null>(null);
+  const [unrecognizedTables, setUnrecognizedTables] = useState<UnrecognizedTable[]>([]);
   const [showImportConfirm, setShowImportConfirm] = useState(false);
-  const [importResult, setImportResult] = useState<{ inserted: RecordCounts; skipped: RecordCounts } | null>(null);
+  const [importResult, setImportResult] = useState<{ inserted: RecordCounts; skipped: RecordCounts; failed: RecordCounts } | null>(null);
   const [activeTab, setActiveTab] = useState("export");
   const [selectedAircraftId, setSelectedAircraftId] = useState<string>(selectedAircraft?.id || "");
   
@@ -134,36 +116,8 @@ const DataManagement = () => {
 
     setExporting(true);
     try {
-      // Fetch all user data from each table for selected aircraft
-      const [
-        countersRes,
-        counterHistoryRes,
-        subscriptionsRes,
-        notificationsRes,
-        maintenanceLogsRes,
-        directivesRes,
-        directiveStatusRes,
-        directiveHistoryRes,
-        complianceRes,
-        equipmentRes,
-        transactionsRes,
-        reservesRes,
-        oilSamplesRes,
-      ] = await Promise.all([
-        supabase.from("aircraft_counters").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("aircraft_counter_history").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("subscriptions").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("notifications").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("maintenance_logs").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("directives").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("aircraft_directive_status").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("directive_history").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("maintenance_directive_compliance").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("equipment").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("transactions").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("reserves").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("oil_analysis_samples").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-      ]);
+      // Every record of every kind in the shared backup list, for the selected aircraft
+      const fetched = await fetchBackupTables(user.id, selectedAircraftId);
 
       // Remove user_id from exported data (will be replaced on import)
       const sanitizeRecords = (records: any[]) => 
@@ -195,40 +149,13 @@ const DataManagement = () => {
               compression_warning_threshold: aircraftRow.compression_warning_threshold,
 }
           : null,
-        tables: {
-          aircraft_counters: sanitizeRecords(countersRes.data || []),
-          aircraft_counter_history: sanitizeRecords(counterHistoryRes.data || []),
-          subscriptions: sanitizeRecords(subscriptionsRes.data || []),
-          notifications: sanitizeRecords(notificationsRes.data || []),
-          maintenance_logs: sanitizeRecords(maintenanceLogsRes.data || []),
-          directives: sanitizeRecords(directivesRes.data || []),
-          aircraft_directive_status: sanitizeRecords(directiveStatusRes.data || []),
-          directive_history: sanitizeRecords(directiveHistoryRes.data || []),
-          maintenance_directive_compliance: sanitizeRecords(complianceRes.data || []),
-          equipment: sanitizeRecords(equipmentRes.data || []),
-          transactions: sanitizeRecords(transactionsRes.data || []),
-          reserves: sanitizeRecords(reservesRes.data || []),
-          oil_analysis_samples: sanitizeRecords(oilSamplesRes.data || []),
-        },
+        tables: Object.fromEntries(
+          BACKUP_TABLES.map((t) => [t.key, sanitizeRecords(fetched[t.key])]),
+        ) as ExportData["tables"],
       };
 
       // Set counts for display
-      const counts: RecordCounts = {
-        aircraft_counters: exportData.tables.aircraft_counters.length,
-        aircraft_counter_history: exportData.tables.aircraft_counter_history.length,
-        subscriptions: exportData.tables.subscriptions.length,
-        notifications: exportData.tables.notifications.length,
-        maintenance_logs: exportData.tables.maintenance_logs.length,
-        directives: exportData.tables.directives.length,
-        aircraft_directive_status: exportData.tables.aircraft_directive_status.length,
-        directive_history: exportData.tables.directive_history.length,
-        maintenance_directive_compliance: exportData.tables.maintenance_directive_compliance.length,
-        equipment: exportData.tables.equipment.length,
-        transactions: exportData.tables.transactions.length,
-        reserves: exportData.tables.reserves.length,
-        oil_analysis_samples: exportData.tables.oil_analysis_samples.length,
-      };
-      setExportCounts(counts);
+      setExportCounts(countBackupRecords(exportData.tables));
 
       // Download file
       const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json" });
@@ -256,36 +183,21 @@ const DataManagement = () => {
 
     setExportingExcel(true);
     try {
-      // Fetch all user data from each table for selected aircraft
-      const [
-        countersRes,
-        counterHistoryRes,
-        subscriptionsRes,
-        notificationsRes,
-        maintenanceLogsRes,
-        directivesRes,
-        directiveStatusRes,
-        directiveHistoryRes,
-        complianceRes,
-        equipmentRes,
-        transactionsRes,
-        reservesRes,
-        oilSamplesRes,
-      ] = await Promise.all([
-        supabase.from("aircraft_counters").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("aircraft_counter_history").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("subscriptions").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("notifications").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("maintenance_logs").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("directives").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("aircraft_directive_status").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("directive_history").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("maintenance_directive_compliance").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("equipment").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("transactions").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("reserves").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-        supabase.from("oil_analysis_samples").select("*").eq("user_id", user.id).eq("aircraft_id", selectedAircraftId),
-      ]);
+      // Same record list and fetch as the JSON backup
+      const fetched = await fetchBackupTables(user.id, selectedAircraftId);
+      const countersRes = { data: fetched.aircraft_counters };
+      const counterHistoryRes = { data: fetched.aircraft_counter_history };
+      const subscriptionsRes = { data: fetched.subscriptions };
+      const notificationsRes = { data: fetched.notifications };
+      const maintenanceLogsRes = { data: fetched.maintenance_logs };
+      const directivesRes = { data: fetched.directives };
+      const directiveStatusRes = { data: fetched.aircraft_directive_status };
+      const directiveHistoryRes = { data: fetched.directive_history };
+      const complianceRes = { data: fetched.maintenance_directive_compliance };
+      const equipmentRes = { data: fetched.equipment };
+      const transactionsRes = { data: fetched.transactions };
+      const reservesRes = { data: fetched.reserves };
+      const oilSamplesRes = { data: fetched.oil_analysis_samples };
 
       // Helper to create human-readable ID from UUID and created_at date
       const createHumanId = (prefix: string, id: string, createdAt: string, index: number): string => {
@@ -462,23 +374,8 @@ const DataManagement = () => {
 
         setImportPreview(data);
         
-        // Calculate counts
-        const counts: RecordCounts = {
-          aircraft_counters: data.tables.aircraft_counters?.length || 0,
-          aircraft_counter_history: data.tables.aircraft_counter_history?.length || 0,
-          subscriptions: data.tables.subscriptions?.length || 0,
-          notifications: data.tables.notifications?.length || 0,
-          maintenance_logs: data.tables.maintenance_logs?.length || 0,
-          directives: data.tables.directives?.length || 0,
-          aircraft_directive_status: data.tables.aircraft_directive_status?.length || 0,
-          directive_history: data.tables.directive_history?.length || 0,
-          maintenance_directive_compliance: data.tables.maintenance_directive_compliance?.length || 0,
-          equipment: data.tables.equipment?.length || 0,
-          transactions: data.tables.transactions?.length || 0,
-          reserves: data.tables.reserves?.length || 0,
-          oil_analysis_samples: data.tables.oil_analysis_samples?.length || 0,
-        };
-        setImportCounts(counts);
+        setImportCounts(countBackupRecords(data.tables));
+        setUnrecognizedTables(migrationResult.unrecognizedTables ?? []);
         setImportResult(null);
       } catch (error) {
         console.error("Parse error:", error);
@@ -497,60 +394,15 @@ const DataManagement = () => {
     setImportResult(null);
 
     try {
-      const inserted: RecordCounts = {
-        aircraft_counters: 0,
-        aircraft_counter_history: 0,
-        subscriptions: 0,
-        notifications: 0,
-        maintenance_logs: 0,
-        directives: 0,
-        aircraft_directive_status: 0,
-        directive_history: 0,
-        maintenance_directive_compliance: 0,
-        equipment: 0,
-        transactions: 0,
-        reserves: 0,
-        oil_analysis_samples: 0,
-      };
-
-      const skipped: RecordCounts = {
-        aircraft_counters: 0,
-        aircraft_counter_history: 0,
-        subscriptions: 0,
-        notifications: 0,
-        maintenance_logs: 0,
-        directives: 0,
-        aircraft_directive_status: 0,
-        directive_history: 0,
-        maintenance_directive_compliance: 0,
-        equipment: 0,
-        transactions: 0,
-        reserves: 0,
-        oil_analysis_samples: 0,
-      };
+      const inserted = emptyRecordCounts();
+      const skipped = emptyRecordCounts();
+      const failed = emptyRecordCounts();
 
       // ID mapping for cross-user imports (old ID -> new ID)
       const idMap: Record<string, string> = {};
 
       // Helper to generate new UUID
       const generateId = () => crypto.randomUUID();
-
-      // Table import order
-      const tableOrder = [
-        "equipment",
-        "aircraft_counters",
-        "aircraft_counter_history", 
-        "subscriptions",
-        "directives",
-        "maintenance_logs",
-        "notifications",
-        "aircraft_directive_status",
-        "directive_history",
-        "maintenance_directive_compliance",
-        "transactions",
-        "reserves",
-        "oil_analysis_samples",
-      ] as const;
 
       // Helper to update progress
       const updateProgress = (tableName: string, index: number, total: number, tableIndex: number) => {
@@ -559,16 +411,17 @@ const DataManagement = () => {
           currentIndex: index + 1,
           totalInTable: total,
           tablesCompleted: tableIndex,
-          totalTables: tableOrder.length,
+          totalTables: BACKUP_TABLES.length,
         });
       };
 
-      // Import order matters due to foreign key relationships
-      // 0. Equipment (standalone - needed for directives and notifications)
-      const equipmentData = importPreview.tables.equipment || [];
+      // One restore step per kind in the shared backup list. Each checks for an existing
+      // record first, then inserts with fresh ids and remapped links.
+      const restore: Record<BackupTableKey, (rows: any[], tableIndex: number) => Promise<void>> = {
+        equipment: async (equipmentData, tableIndex) => {
       for (let i = 0; i < equipmentData.length; i++) {
         const record = equipmentData[i];
-        updateProgress("equipment", i, equipmentData.length, 0);
+        updateProgress("equipment", i, equipmentData.length, tableIndex);
         
         // Check for duplicate based on name within same aircraft
         const { data: existing } = await supabase
@@ -593,16 +446,16 @@ const DataManagement = () => {
             inserted.equipment++;
           } else {
             console.error("Insert equipment error:", error);
-            skipped.equipment++;
+            failed.equipment++;
           }
         }
       }
+        },
 
-      // 1. Aircraft counters (standalone - one per user)
-      const countersData = importPreview.tables.aircraft_counters || [];
+        aircraft_counters: async (countersData, tableIndex) => {
       for (let i = 0; i < countersData.length; i++) {
         const record = countersData[i];
-        updateProgress("aircraft_counters", i, countersData.length, 1);
+        updateProgress("aircraft_counters", i, countersData.length, tableIndex);
         
         const { data: existing } = await supabase
           .from("aircraft_counters")
@@ -630,7 +483,7 @@ const DataManagement = () => {
             inserted.aircraft_counters++;
           } else {
             console.error("Insert aircraft_counters error:", error);
-            skipped.aircraft_counters++;
+            failed.aircraft_counters++;
           }
         }
       }
@@ -653,12 +506,12 @@ const DataManagement = () => {
           })
           .eq("id", selectedAircraftId);
       }
+        },
 
-      // 2. Counter history - check by change_date and source
-      const counterHistoryData = importPreview.tables.aircraft_counter_history || [];
+        aircraft_counter_history: async (counterHistoryData, tableIndex) => {
       for (let i = 0; i < counterHistoryData.length; i++) {
         const record = counterHistoryData[i];
-        updateProgress("aircraft_counter_history", i, counterHistoryData.length, 2);
+        updateProgress("aircraft_counter_history", i, counterHistoryData.length, tableIndex);
         
         // Check for duplicate based on change_date and source
         const { data: existing } = await supabase
@@ -684,16 +537,16 @@ const DataManagement = () => {
             inserted.aircraft_counter_history++;
           } else {
             console.error("Insert aircraft_counter_history error:", error);
-            skipped.aircraft_counter_history++;
+            failed.aircraft_counter_history++;
           }
         }
       }
+        },
 
-      // 3. Subscriptions - check by subscription_name
-      const subscriptionsData = importPreview.tables.subscriptions || [];
+        subscriptions: async (subscriptionsData, tableIndex) => {
       for (let i = 0; i < subscriptionsData.length; i++) {
         const record = subscriptionsData[i];
-        updateProgress("subscriptions", i, subscriptionsData.length, 3);
+        updateProgress("subscriptions", i, subscriptionsData.length, tableIndex);
         
         // Check for duplicate based on subscription_name within same aircraft
         const { data: existing } = await supabase
@@ -718,16 +571,16 @@ const DataManagement = () => {
             inserted.subscriptions++;
           } else {
             console.error("Insert subscriptions error:", error);
-            skipped.subscriptions++;
+            failed.subscriptions++;
           }
         }
       }
+        },
 
-      // 4. Directives - check by directive_code (unique per user)
-      const directivesData = importPreview.tables.directives || [];
+        directives: async (directivesData, tableIndex) => {
       for (let i = 0; i < directivesData.length; i++) {
         const record = directivesData[i];
-        updateProgress("directives", i, directivesData.length, 4);
+        updateProgress("directives", i, directivesData.length, tableIndex);
         
         // Check for duplicate based on directive_code within same aircraft
         const { data: existing } = await supabase
@@ -753,16 +606,16 @@ const DataManagement = () => {
             inserted.directives++;
           } else {
             console.error("Insert directives error:", error);
-            skipped.directives++;
+            failed.directives++;
           }
         }
       }
+        },
 
-      // 5. Maintenance logs - check by entry_title and date_started
-      const maintenanceLogsData = importPreview.tables.maintenance_logs || [];
+        maintenance_logs: async (maintenanceLogsData, tableIndex) => {
       for (let i = 0; i < maintenanceLogsData.length; i++) {
         const record = maintenanceLogsData[i];
-        updateProgress("maintenance_logs", i, maintenanceLogsData.length, 5);
+        updateProgress("maintenance_logs", i, maintenanceLogsData.length, tableIndex);
         
         // Check for duplicate based on entry_title and date_started within same aircraft
         const { data: existing } = await supabase
@@ -788,16 +641,16 @@ const DataManagement = () => {
             inserted.maintenance_logs++;
           } else {
             console.error("Insert maintenance_logs error:", error);
-            skipped.maintenance_logs++;
+            failed.maintenance_logs++;
           }
         }
       }
+        },
 
-      // 6. Notifications - check by description, initial_date, and type
-      const notificationsData = importPreview.tables.notifications || [];
+        notifications: async (notificationsData, tableIndex) => {
       for (let i = 0; i < notificationsData.length; i++) {
         const record = notificationsData[i];
-        updateProgress("notifications", i, notificationsData.length, 6);
+        updateProgress("notifications", i, notificationsData.length, tableIndex);
         
         // Check for duplicate based on description, initial_date, type within same aircraft
         const { data: existing } = await supabase
@@ -836,16 +689,16 @@ const DataManagement = () => {
             inserted.notifications++;
           } else {
             console.error("Insert notifications error:", error);
-            skipped.notifications++;
+            failed.notifications++;
           }
         }
       }
+        },
 
-      // 7. Aircraft directive status - check by directive_id (one per user per directive)
-      const directiveStatusData = importPreview.tables.aircraft_directive_status || [];
+        aircraft_directive_status: async (directiveStatusData, tableIndex) => {
       for (let i = 0; i < directiveStatusData.length; i++) {
         const record = directiveStatusData[i];
-        updateProgress("aircraft_directive_status", i, directiveStatusData.length, 7);
+        updateProgress("aircraft_directive_status", i, directiveStatusData.length, tableIndex);
         
         const { id: _oldId, aircraft_id: _oldAircraftId, directive_id, ...recordWithoutId } = record;
         const mappedDirectiveId = directive_id ? idMap[directive_id] : null;
@@ -878,16 +731,16 @@ const DataManagement = () => {
             inserted.aircraft_directive_status++;
           } else {
             console.error("Insert aircraft_directive_status error:", error);
-            skipped.aircraft_directive_status++;
+            failed.aircraft_directive_status++;
           }
         }
       }
+        },
 
-      // 8. Directive history - check by directive_code, action_type, created_at
-      const directiveHistoryData = importPreview.tables.directive_history || [];
+        directive_history: async (directiveHistoryData, tableIndex) => {
       for (let i = 0; i < directiveHistoryData.length; i++) {
         const record = directiveHistoryData[i];
-        updateProgress("directive_history", i, directiveHistoryData.length, 8);
+        updateProgress("directive_history", i, directiveHistoryData.length, tableIndex);
         
         // Check for duplicate based on directive_code, action_type, created_at within same aircraft
         const { data: existing } = await supabase
@@ -916,16 +769,16 @@ const DataManagement = () => {
             inserted.directive_history++;
           } else {
             console.error("Insert directive_history error:", error);
-            skipped.directive_history++;
+            failed.directive_history++;
           }
         }
       }
+        },
 
-      // 9. Maintenance directive compliance - check by directive_id and compliance_date
-      const complianceData = importPreview.tables.maintenance_directive_compliance || [];
+        maintenance_directive_compliance: async (complianceData, tableIndex) => {
       for (let i = 0; i < complianceData.length; i++) {
         const record = complianceData[i];
-        updateProgress("maintenance_directive_compliance", i, complianceData.length, 9);
+        updateProgress("maintenance_directive_compliance", i, complianceData.length, tableIndex);
         
         const { id: _oldId, aircraft_id: _oldAircraftId, directive_id, maintenance_log_id, ...recordWithoutId } = record;
         const mappedDirectiveId = directive_id ? idMap[directive_id] : null;
@@ -967,16 +820,16 @@ const DataManagement = () => {
             inserted.maintenance_directive_compliance++;
           } else {
             console.error("Insert maintenance_directive_compliance error:", error);
-            skipped.maintenance_directive_compliance++;
+            failed.maintenance_directive_compliance++;
           }
         }
       }
+        },
 
-      // 10. Transactions - check by title and transaction_date
-      const transactionsData = importPreview.tables.transactions || [];
+        transactions: async (transactionsData, tableIndex) => {
       for (let i = 0; i < transactionsData.length; i++) {
         const record = transactionsData[i];
-        updateProgress("transactions", i, transactionsData.length, 10);
+        updateProgress("transactions", i, transactionsData.length, tableIndex);
         
         // Check for duplicate: externally-imported records match on external_id
         // (unique per aircraft), others on title + transaction_date
@@ -1029,16 +882,16 @@ const DataManagement = () => {
             inserted.transactions++;
           } else {
             console.error("Insert transactions error:", error);
-            skipped.transactions++;
+            failed.transactions++;
           }
         }
       }
+        },
 
-      // 11. Reserves - check by title
-      const reservesData = importPreview.tables.reserves || [];
+        reserves: async (reservesData, tableIndex) => {
       for (let i = 0; i < reservesData.length; i++) {
         const record = reservesData[i];
-        updateProgress("reserves", i, reservesData.length, 11);
+        updateProgress("reserves", i, reservesData.length, tableIndex);
         
         // Check for duplicate based on title within same aircraft
         const { data: existing } = await supabase
@@ -1075,15 +928,16 @@ const DataManagement = () => {
             inserted.reserves++;
           } else {
             console.error("Insert reserves error:", error);
-            skipped.reserves++;
+            failed.reserves++;
           }
         }
       }
+        },
 
-      const oilSamplesData = importPreview.tables.oil_analysis_samples || [];
+        oil_analysis_samples: async (oilSamplesData, tableIndex) => {
       for (let i = 0; i < oilSamplesData.length; i++) {
         const record = oilSamplesData[i];
-        updateProgress("oil_analysis_samples", i, oilSamplesData.length, 12);
+        updateProgress("oil_analysis_samples", i, oilSamplesData.length, tableIndex);
         let lookup = supabase.from("oil_analysis_samples").select("id")
           .eq("user_id", user.id).eq("aircraft_id", selectedAircraftId)
           .eq("sample_date", record.sample_date).ilike("lab_name", record.lab_name || "");
@@ -1102,9 +956,30 @@ const DataManagement = () => {
         if (error) throw error;
         idMap[id] = newId; inserted.oil_analysis_samples++;
       }
+        },
+
+      };
+
+      const fileTables = importPreview.tables;
+      for (const [tableIndex, table] of BACKUP_TABLES.entries()) {
+        await restore[table.key](fileTables[table.key] || [], tableIndex);
+      }
+
+      // Anything in the file that was neither added nor matched to an existing record
+      const unaccounted = BACKUP_TABLES
+        .map((t) => ({ label: t.label, missing: (fileTables[t.key] || []).length - inserted[t.key] - skipped[t.key] }))
+        .filter((t) => t.missing > 0);
+
       setImportProgress(null);
-      setImportResult({ inserted, skipped });
-      toast.success("Data imported successfully!");
+      setImportResult({ inserted, skipped, failed });
+      if (unaccounted.length > 0) {
+        toast.error(
+          `Restore finished, but some records were not restored: ${unaccounted.map((t) => `${t.label} (${t.missing})`).join(", ")}`,
+          { duration: 15000 },
+        );
+      } else {
+        toast.success("Data imported successfully!");
+      }
     } catch (error) {
       console.error("Import error:", error);
       toast.error("Failed to import data");
@@ -1114,10 +989,10 @@ const DataManagement = () => {
     }
   };
 
-  const getTotalRecords = (counts: RecordCounts | null) => {
-    if (!counts) return 0;
-    return Object.values(counts).reduce((sum, count) => sum + count, 0);
-  };
+  const getTotalRecords = (counts: RecordCounts | null) => totalRecords(counts);
+  // Mirrors the restore step: settings are applied when the file's aircraft block carries them
+  const restoresAircraftSettings =
+    !!importPreview?.aircraft && importPreview.aircraft.link_hobbs_to_tach !== undefined;
 
   if (loading) {
     return (
@@ -1297,10 +1172,11 @@ const DataManagement = () => {
                 {importPreview && importCounts && (
                   <Card className="border-primary/20">
                     <CardHeader className="pb-2">
-                      <CardTitle className="text-base">File Preview</CardTitle>
+                      <CardTitle className="text-base">What will be restored</CardTitle>
                       <CardDescription>
-                        Exported on {new Date(importPreview.exportDate).toLocaleDateString()} 
-                        · File schema version: v{importPreview.version}
+                        Into {currentAircraft?.registration || "the selected aircraft"} · Exported on {new Date(importPreview.exportDate).toLocaleDateString()}
+                        {importPreview.aircraft?.registration ? <> from {importPreview.aircraft.registration}</> : null}
+                        {" "}· File schema version: v{importPreview.version}
                         {importPreview.version !== CURRENT_SCHEMA_VERSION && (
                           <> (will be upgraded to v{CURRENT_SCHEMA_VERSION} on import)</>
                         )}
@@ -1310,15 +1186,15 @@ const DataManagement = () => {
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>Table</TableHead>
-                            <TableHead className="text-right">Records to Import</TableHead>
+                            <TableHead>Record type</TableHead>
+                            <TableHead className="text-right">In this file</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {Object.entries(importCounts).map(([table, count]) => (
-                            <TableRow key={table}>
-                              <TableCell>{tableDisplayNames[table]}</TableCell>
-                              <TableCell className="text-right font-mono">{count}</TableCell>
+                          {BACKUP_TABLES.map((t) => (
+                            <TableRow key={t.key} className={importCounts[t.key] === 0 ? "text-muted-foreground" : undefined}>
+                              <TableCell>{t.label}</TableCell>
+                              <TableCell className="text-right font-mono">{importCounts[t.key]}</TableCell>
                             </TableRow>
                           ))}
                           <TableRow className="font-bold border-t-2">
@@ -1329,6 +1205,29 @@ const DataManagement = () => {
                           </TableRow>
                         </TableBody>
                       </Table>
+
+                      <ul className="mt-3 space-y-1 text-sm text-muted-foreground list-disc pl-5">
+                        <li>Records already on this aircraft are left as they are and counted as skipped.</li>
+                        {importCounts.aircraft_counters > 0 && (
+                          <li>The aircraft's current counter values are replaced by the ones in this file.</li>
+                        )}
+                        {restoresAircraftSettings && (
+                          <li>Aircraft settings in this file (Hobbs tracking, engine and propeller overhaul, cylinder count and compression warning) are applied to this aircraft.</li>
+                        )}
+                      </ul>
+
+                      {unrecognizedTables.length > 0 && (
+                        <div className="mt-3 flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
+                          <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-destructive" />
+                          <div>
+                            <p className="font-medium">Part of this file cannot be restored</p>
+                            <p className="text-muted-foreground">
+                              It holds records this version of MX does not recognise, which will be left out:{" "}
+                              {unrecognizedTables.map((t) => `${t.name} (${t.records})`).join(", ")}.
+                            </p>
+                          </div>
+                        </div>
+                      )}
 
                       <Button
                         onClick={() => setShowImportConfirm(true)}
@@ -1395,20 +1294,28 @@ const DataManagement = () => {
                         <TableHeader>
                           <TableRow>
                             <TableHead>Table</TableHead>
-                            <TableHead className="text-right">Inserted</TableHead>
-                            <TableHead className="text-right">Skipped</TableHead>
+                            <TableHead className="text-right">Added</TableHead>
+                            <TableHead className="text-right">Already present</TableHead>
+                            {getTotalRecords(importResult.failed) > 0 && (
+                              <TableHead className="text-right">Failed</TableHead>
+                            )}
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {Object.keys(importResult.inserted).map((table) => (
+                          {BACKUP_TABLES.map(({ key: table, label }) => (
                             <TableRow key={table}>
-                              <TableCell>{tableDisplayNames[table]}</TableCell>
+                              <TableCell>{label}</TableCell>
                               <TableCell className="text-right font-mono text-primary">
-                                {importResult.inserted[table as keyof RecordCounts]}
+                                {importResult.inserted[table]}
                               </TableCell>
                               <TableCell className="text-right font-mono text-muted-foreground">
-                                {importResult.skipped[table as keyof RecordCounts]}
+                                {importResult.skipped[table]}
                               </TableCell>
+                              {getTotalRecords(importResult.failed) > 0 && (
+                                <TableCell className="text-right font-mono text-destructive">
+                                  {importResult.failed[table]}
+                                </TableCell>
+                              )}
                             </TableRow>
                           ))}
                           <TableRow className="font-bold border-t-2">
@@ -1419,6 +1326,11 @@ const DataManagement = () => {
                             <TableCell className="text-right font-mono text-muted-foreground">
                               {getTotalRecords(importResult.skipped)}
                             </TableCell>
+                            {getTotalRecords(importResult.failed) > 0 && (
+                              <TableCell className="text-right font-mono text-destructive">
+                                {getTotalRecords(importResult.failed)}
+                              </TableCell>
+                            )}
                           </TableRow>
                         </TableBody>
                       </Table>
@@ -1434,10 +1346,38 @@ const DataManagement = () => {
       <AlertDialog open={showImportConfirm} onOpenChange={setShowImportConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Confirm Import</AlertDialogTitle>
-            <AlertDialogDescription>
-              You are about to import {importCounts ? getTotalRecords(importCounts) : 0} records. 
-              Existing records with matching IDs will be skipped. This action cannot be undone.
+            <AlertDialogTitle>Restore into {currentAircraft?.registration || "this aircraft"}?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3 text-sm text-muted-foreground">
+                <p>
+                  This file holds {importCounts ? getTotalRecords(importCounts) : 0} records. These will be restored:
+                </p>
+                {importCounts && (
+                  <ul className="max-h-56 overflow-y-auto rounded-md border divide-y">
+                    {BACKUP_TABLES.filter((t) => importCounts[t.key] > 0).map((t) => (
+                      <li key={t.key} className="flex justify-between px-3 py-1.5">
+                        <span>{t.label}</span>
+                        <span className="font-mono">{importCounts[t.key]}</span>
+                      </li>
+                    ))}
+                    {restoresAircraftSettings && (
+                      <li className="flex justify-between px-3 py-1.5">
+                        <span>Aircraft settings</span>
+                        <span>applied</span>
+                      </li>
+                    )}
+                    {getTotalRecords(importCounts) === 0 && !restoresAircraftSettings && (
+                      <li className="px-3 py-1.5">Nothing in this file to restore.</li>
+                    )}
+                  </ul>
+                )}
+                {unrecognizedTables.length > 0 && (
+                  <p className="text-destructive">
+                    Left out, not recognised by this version: {unrecognizedTables.map((t) => `${t.name} (${t.records})`).join(", ")}.
+                  </p>
+                )}
+                <p>Records already on this aircraft are skipped. This action cannot be undone.</p>
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

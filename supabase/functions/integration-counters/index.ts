@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
+import { applyCounterReading, changedCounters, type CounterReading } from "../_shared/tachCounters.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -26,12 +27,6 @@ const CounterSchema = z.object({
 
 type CounterKey = "hobbs" | "tach" | "airframe_total_time" | "engine_total_time" | "prop_total_time";
 const COUNTER_KEYS: CounterKey[] = ["hobbs", "tach", "airframe_total_time", "engine_total_time", "prop_total_time"];
-
-const TT_MODE_MAP: Record<string, string> = {
-  airframe_total_time: "airframe_tt_mode",
-  engine_total_time: "engine_tt_mode",
-  prop_total_time: "prop_tt_mode",
-};
 
 async function sha256(input: string): Promise<string> {
   const data = new TextEncoder().encode(input);
@@ -145,23 +140,19 @@ serve(async (req) => {
       }
     }
 
-    // Build the update: explicit values first, then derive linked TT counters
-    const updates: Partial<Record<CounterKey, number>> = {};
+    // Same calculation as Edit All Counters: a changed Tach moves Airframe/Engine/Prop TT
+    // by the same amount (supplied totals are then ignored); Hobbs mirrors Tach when linked.
+    const reading: CounterReading = {};
     for (const key of COUNTER_KEYS) {
-      if (payload[key] !== undefined) updates[key] = payload[key] as number;
+      if (payload[key] !== undefined) reading[key] = payload[key] as number;
     }
+    const finalValues = applyCounterReading(existing, reading, {
+      linkHobbsToTach: !!aircraft.link_hobbs_to_tach,
+    });
+    const updates = changedCounters(existing, finalValues);
 
-    // Tach-driven model: Airframe/Engine/Prop TT always follow Tach; Hobbs mirrors Tach when linked.
-    if (aircraft.link_hobbs_to_tach && updates.tach !== undefined) updates.hobbs = updates.tach;
-    for (const ttKey of ["airframe_total_time", "engine_total_time", "prop_total_time"] as CounterKey[]) {
-      const sourceKey: CounterKey = "tach";
-      const sourceNew = updates[sourceKey];
-      if (sourceNew === undefined) continue;
-      const sourcePrev = existing[sourceKey] ?? 0;
-      const delta = sourceNew - sourcePrev;
-      if (delta === 0) continue;
-      const ttPrev = existing[ttKey] ?? 0;
-      updates[ttKey] = Number((ttPrev + delta).toFixed(1));
+    if (Object.keys(updates).length === 0) {
+      return json({ status: "unchanged", counters: finalValues }, 200);
     }
 
     const { error: updateError } = await supabase
@@ -172,11 +163,6 @@ serve(async (req) => {
     if (updateError) {
       console.error("[counters] update failed", updateError);
       return json({ error: "Failed to update counters" }, 500);
-    }
-
-    const finalValues: Record<CounterKey, number | null> = { ...existing };
-    for (const key of COUNTER_KEYS) {
-      if (updates[key] !== undefined) finalValues[key] = updates[key] as number;
     }
 
     const changeDate = payload.change_date

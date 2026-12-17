@@ -7,15 +7,24 @@
  * When Hobbs is linked to Tach it is hidden and mirrors Tach.
  */
 
-export interface CounterSnapshot {
-  hobbs: number | null;
-  tach: number | null;
-  airframe_total_time: number | null;
-  engine_total_time: number | null;
-  prop_total_time: number | null;
-}
+import {
+  applyCounterReading,
+  roundCounter,
+  type CounterSnapshot,
+} from "../../supabase/functions/_shared/tachCounters";
 
-const round1 = (n: number) => Math.round(n * 10) / 10;
+export {
+  applyCounterReading,
+  changedCounters,
+  roundCounter,
+  COUNTER_KEYS,
+  TACH_DRIVEN_KEYS,
+  type CounterSnapshot,
+  type CounterKey,
+  type CounterReading,
+} from "../../supabase/functions/_shared/tachCounters";
+
+const round1 = roundCounter;
 
 /** Component time at `tach` for a component installed at `installTach` with `startHours`. */
 export function componentTimeFromTach(tach: number, installTach: number, startHours: number): number {
@@ -31,16 +40,11 @@ export function deriveFromTach(
   newTach: number,
   opts: { linkHobbsToTach: boolean; newHobbs?: number | null },
 ): CounterSnapshot {
-  const baseTach = Number(current.tach ?? 0);
-  const delta = newTach - baseTach;
-  const adv = (v: number | null) => round1(Math.max(0, Number(v ?? 0) + delta));
-  return {
-    hobbs: opts.linkHobbsToTach ? round1(newTach) : (opts.newHobbs ?? current.hobbs),
-    tach: round1(newTach),
-    airframe_total_time: adv(current.airframe_total_time),
-    engine_total_time: adv(current.engine_total_time),
-    prop_total_time: adv(current.prop_total_time),
-  };
+  return applyCounterReading(
+    current,
+    { tach: newTach, ...(opts.newHobbs != null ? { hobbs: opts.newHobbs } : {}) },
+    { linkHobbsToTach: opts.linkHobbsToTach },
+  );
 }
 
 /** Counter-type options shown in pickers; Hobbs is hidden when linked to Tach. */
