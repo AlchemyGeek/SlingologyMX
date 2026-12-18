@@ -7,7 +7,7 @@ import { aircraftIdArg, dateFromArg, dateToArg, limitArg, offsetArg, parsePaging
 export default defineTool({
   name: "timeline",
   title: "Timeline",
-  description: "Every record of every type for one aircraft within a date range, newest first, with the type on each record. Use it for what changed between two dates.",
+  description: "Lists every record of every type in a date range, newest first; paginated.",
   inputSchema: {
     aircraft_id: aircraftIdArg,
     date_from: dateFromArg,

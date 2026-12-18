@@ -215,7 +215,7 @@ export const RECORD_TYPES: RecordTypeDef[] = [
       s("manufacturer", "Manufacturer."),
       s("model_or_part_number", "Model or part number."),
       s("serial_number", "Serial number."),
-      s("software_version_current", "Software or firmware version currently on file. MX keeps no dated version history: this is not evidence of the version installed on an earlier date; use dated maintenance records for that.", "software_version"),
+      s("software_version_current", "Current version, not a history. Software or firmware version currently on file: this is not evidence of the version installed on an earlier date; use dated maintenance records for that.", "software_version"),
       e("install_context", "Installed, Portable, Tool or Other."),
       list("tags", "Owner's tags."),
       d("purchase_date", "Purchase date."),
@@ -452,18 +452,37 @@ function getPath(row: any, path: string): unknown {
 
 function normalizeDate(value: unknown, kind: "date" | "datetime"): string | null {
   if (typeof value !== "string" || !value) return null;
-  if (kind === "date") return value.slice(0, 10);
+  if (kind === "date") return isIsoDate(value) ? value : null;
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  if (Number.isNaN(parsed.getTime())) return null;
+  const iso = parsed.toISOString();
+  // PostgreSQL can carry microseconds; Date alone would discard them.
+  const fraction = value.match(/\.(\d+)(?:Z|[+-]\d{2}(?::?\d{2})?)$/)?.[1];
+  return fraction && fraction.length > 3 ? iso.replace(/\.\d{3}Z$/, `.${fraction}Z`) : iso;
 }
 
-/** The record's date: the first non-empty date column, as ISO 8601. */
-export function recordDate(def: RecordTypeDef, row: any): string | null {
-  for (const column of def.dateColumns) {
-    const value = normalizeDate(row?.[column], def.dateKind);
-    if (value) return value;
+/** Date columns used by both filtering and shaping, with added date last. */
+export function effectiveDateColumns(def: RecordTypeDef): string[] {
+  return [...new Set([...def.dateColumns, "created_at"])];
+}
+
+export function recordDateMetadata(def: RecordTypeDef, row: any) {
+  for (const column of effectiveDateColumns(def)) {
+    const timestamped = column === "created_at" || def.dateKind === "datetime";
+    const value = normalizeDate(row?.[column], timestamped ? "datetime" : "date");
+    if (value) return {
+      date: value.slice(0, 10),
+      date_source: column,
+      date_is_fallback: column === "created_at" && !def.dateColumns.includes(column),
+      date_timestamp: timestamped ? value : null,
+    };
   }
-  return null;
+  return { date: null, date_source: null, date_is_fallback: false, date_timestamp: null };
+}
+
+/** Calendar date of the selected event, or explicitly identified added date. */
+export function recordDate(def: RecordTypeDef, row: any): string | null {
+  return recordDateMetadata(def, row).date;
 }
 
 /** Names of attachments or links: descriptions only, never the address. */
@@ -517,7 +536,7 @@ export function toRecord(def: RecordTypeDef, row: any, mode: "list" | "full"): {
   const out: { [key: string]: Json } = {
     id: makeRecordId(def.key, String(row.id)),
     type: def.key,
-    date: recordDate(def, row),
+    ...recordDateMetadata(def, row),
   };
   for (const field of def.fields) {
     if (!full && field.detail) continue;
@@ -532,7 +551,10 @@ export function describeFields(def: RecordTypeDef) {
   return [
     { name: "id", type: "string", description: "Record id; pass it to record_get.", in_lists: true },
     { name: "type", type: "string", description: "Record type key.", in_lists: true },
-    { name: "date", type: def.dateKind, description: `The record's date (${def.dateColumns.join(", else ")}); null when none is recorded.`, in_lists: true },
+    { name: "date", type: "date", description: `YYYY-MM-DD from ${def.dateColumns.join(", else ")}, else date added; null if neither exists.`, in_lists: true },
+    { name: "date_source", type: "string", description: "Column supplying the selected date; null if no date exists.", in_lists: true },
+    { name: "date_is_fallback", type: "boolean", description: "True when date added substitutes for a missing event date.", in_lists: true },
+    { name: "date_timestamp", type: "datetime", description: "Exact UTC timestamp of the selected date when available; null for date-only events.", in_lists: true },
     ...def.fields.map((field) => ({
       name: field.name,
       type: field.type === "names" ? "string[]" : field.type === "ref" ? "string" : field.type === "text" ? "string" : field.type,
@@ -552,6 +574,10 @@ export function sortNewestFirst<T extends { [key: string]: Json }>(records: T[])
     const da = typeof a.date === "string" ? a.date : "";
     const db = typeof b2.date === "string" ? b2.date : "";
     if (da !== db) return da < db ? 1 : -1;
+    // Timestamped records precede date-only records on the same day.
+    const ta = typeof a.date_timestamp === "string" ? a.date_timestamp.replace(/\.(\d+)Z$/, (_, digits: string) => `.${digits.padEnd(9, "0")}Z`) : "";
+    const tb = typeof b2.date_timestamp === "string" ? b2.date_timestamp.replace(/\.(\d+)Z$/, (_, digits: string) => `.${digits.padEnd(9, "0")}Z`) : "";
+    if (ta !== tb) return ta < tb ? 1 : -1;
     const ka = `${a.type}:${a.id}`;
     const kb = `${b2.type}:${b2.id}`;
     return ka < kb ? -1 : ka > kb ? 1 : 0;
@@ -572,22 +598,26 @@ export function textFilter(def: RecordTypeDef, text: string): string | null {
   return columns.map((column) => `${column}.ilike.${pattern}`).join(",");
 }
 
-function bound(def: RecordTypeDef, value: string, end: boolean): string {
-  if (def.dateKind === "date") return value;
-  return end ? `${value}T23:59:59.999Z` : `${value}T00:00:00.000Z`;
+function bound(def: RecordTypeDef, value: string, end: boolean, column = def.dateColumns[0]): string {
+  if (column !== "created_at" && def.dateKind === "date") return value;
+  // Exclusive next-day upper bound includes every timestamp precision.
+  if (!end) return `${value}T00:00:00.000Z`;
+  const next = new Date(`${value}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return next.toISOString();
 }
 
-/** PostgREST `or` filter for types whose date falls back to a second column. */
+/** Each later date is eligible only if every preferred source is null. */
 export function fallbackDateFilter(def: RecordTypeDef, from?: string, to?: string): string | null {
-  if (def.dateColumns.length < 2 || (!from && !to)) return null;
-  const [first, second] = def.dateColumns;
-  const conds = (column: string) => [
-    ...(from ? [`${column}.gte.${bound(def, from, false)}`] : []),
-    ...(to ? [`${column}.lte.${bound(def, to, true)}`] : []),
-  ];
-  return `and(${conds(first).join(",")}),and(${[`${first}.is.null`, ...conds(second)].join(",")})`;
-}
-
-export function dateBounds(def: RecordTypeDef, from?: string, to?: string): { gte?: string; lte?: string } {
-  return { gte: from ? bound(def, from, false) : undefined, lte: to ? bound(def, to, true) : undefined };
+  if (!from && !to) return null;
+  const columns = effectiveDateColumns(def);
+  return columns.map((column, index) => {
+    const timestamped = column === "created_at" || def.dateKind === "datetime";
+    const conditions = [
+      ...columns.slice(0, index).map((prior) => `${prior}.is.null`),
+      ...(from ? [`${column}.gte.${bound(def, from, false, column)}`] : []),
+      ...(to ? [`${column}.${timestamped ? "lt" : "lte"}.${bound(def, to, true, column)}`] : []),
+    ];
+    return `and(${conditions.join(",")})`;
+  }).join(",");
 }

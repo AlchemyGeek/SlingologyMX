@@ -7,7 +7,7 @@ import { fetchRecord } from "../records";
 export default defineTool({
   name: "record_get",
   title: "Get one record",
-  description: "One record in full, including long text, detail-only fields and the names (not contents) of attachments.",
+  description: "Fetches one record in full by its id, with the names of its attachments.",
   inputSchema: { id: z.string().describe("Record id as returned by the list tools, for example maintenance:1b2c...") },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   handler: async ({ id }, ctx) => {

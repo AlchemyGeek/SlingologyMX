@@ -8,7 +8,7 @@ import { aircraftIdArg, dateFromArg, dateToArg, limitArg, offsetArg, parsePaging
 export default defineTool({
   name: "records_list",
   title: "List records of one type",
-  description: "Records of one type for one aircraft, newest first, optionally limited by date range and free text. Returns total and next_offset.",
+  description: "Lists records of one type, newest first, optionally by date range or text; paginated.",
   inputSchema: {
     aircraft_id: aircraftIdArg,
     type: z.string().describe("Record type key from record_types, for example maintenance."),

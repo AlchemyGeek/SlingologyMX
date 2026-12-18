@@ -196,7 +196,7 @@ var RECORD_TYPES = [
       s("manufacturer", "Manufacturer."),
       s("model_or_part_number", "Model or part number."),
       s("serial_number", "Serial number."),
-      s("software_version_current", "Software or firmware version currently on file. MX keeps no dated version history: this is not evidence of the version installed on an earlier date; use dated maintenance records for that.", "software_version"),
+      s("software_version_current", "Current version, not a history. Software or firmware version currently on file: this is not evidence of the version installed on an earlier date; use dated maintenance records for that.", "software_version"),
       e("install_context", "Installed, Portable, Tool or Other."),
       list("tags", "Owner's tags."),
       d("purchase_date", "Purchase date."),
@@ -421,16 +421,28 @@ function getPath(row, path) {
 }
 function normalizeDate(value, kind) {
   if (typeof value !== "string" || !value) return null;
-  if (kind === "date") return value.slice(0, 10);
+  if (kind === "date") return isIsoDate(value) ? value : null;
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  if (Number.isNaN(parsed.getTime())) return null;
+  const iso = parsed.toISOString();
+  const fraction = value.match(/\.(\d+)(?:Z|[+-]\d{2}(?::?\d{2})?)$/)?.[1];
+  return fraction && fraction.length > 3 ? iso.replace(/\.\d{3}Z$/, `.${fraction}Z`) : iso;
 }
-function recordDate(def, row) {
-  for (const column of def.dateColumns) {
-    const value = normalizeDate(row?.[column], def.dateKind);
-    if (value) return value;
+function effectiveDateColumns(def) {
+  return [.../* @__PURE__ */ new Set([...def.dateColumns, "created_at"])];
+}
+function recordDateMetadata(def, row) {
+  for (const column of effectiveDateColumns(def)) {
+    const timestamped = column === "created_at" || def.dateKind === "datetime";
+    const value = normalizeDate(row?.[column], timestamped ? "datetime" : "date");
+    if (value) return {
+      date: value.slice(0, 10),
+      date_source: column,
+      date_is_fallback: column === "created_at" && !def.dateColumns.includes(column),
+      date_timestamp: timestamped ? value : null
+    };
   }
-  return null;
+  return { date: null, date_source: null, date_is_fallback: false, date_timestamp: null };
 }
 function attachmentNames(value) {
   if (!Array.isArray(value)) return [];
@@ -479,7 +491,7 @@ function toRecord(def, row, mode) {
   const out = {
     id: makeRecordId(def.key, String(row.id)),
     type: def.key,
-    date: recordDate(def, row)
+    ...recordDateMetadata(def, row)
   };
   for (const field of def.fields) {
     if (!full && field.detail) continue;
@@ -492,7 +504,10 @@ function describeFields(def) {
   return [
     { name: "id", type: "string", description: "Record id; pass it to record_get.", in_lists: true },
     { name: "type", type: "string", description: "Record type key.", in_lists: true },
-    { name: "date", type: def.dateKind, description: `The record's date (${def.dateColumns.join(", else ")}); null when none is recorded.`, in_lists: true },
+    { name: "date", type: "date", description: `YYYY-MM-DD from ${def.dateColumns.join(", else ")}, else date added; null if neither exists.`, in_lists: true },
+    { name: "date_source", type: "string", description: "Column supplying the selected date; null if no date exists.", in_lists: true },
+    { name: "date_is_fallback", type: "boolean", description: "True when date added substitutes for a missing event date.", in_lists: true },
+    { name: "date_timestamp", type: "datetime", description: "Exact UTC timestamp of the selected date when available; null for date-only events.", in_lists: true },
     ...def.fields.map((field) => ({
       name: field.name,
       type: field.type === "names" ? "string[]" : field.type === "ref" ? "string" : field.type === "text" ? "string" : field.type,
@@ -509,6 +524,9 @@ function sortNewestFirst(records) {
     const da = typeof a.date === "string" ? a.date : "";
     const db = typeof b2.date === "string" ? b2.date : "";
     if (da !== db) return da < db ? 1 : -1;
+    const ta = typeof a.date_timestamp === "string" ? a.date_timestamp.replace(/\.(\d+)Z$/, (_, digits) => `.${digits.padEnd(9, "0")}Z`) : "";
+    const tb = typeof b2.date_timestamp === "string" ? b2.date_timestamp.replace(/\.(\d+)Z$/, (_, digits) => `.${digits.padEnd(9, "0")}Z`) : "";
+    if (ta !== tb) return ta < tb ? 1 : -1;
     const ka = `${a.type}:${a.id}`;
     const kb = `${b2.type}:${b2.id}`;
     return ka < kb ? -1 : ka > kb ? 1 : 0;
@@ -525,21 +543,25 @@ function textFilter(def, text) {
   const pattern = ilikePattern(text);
   return columns.map((column) => `${column}.ilike.${pattern}`).join(",");
 }
-function bound(def, value, end) {
-  if (def.dateKind === "date") return value;
-  return end ? `${value}T23:59:59.999Z` : `${value}T00:00:00.000Z`;
+function bound(def, value, end, column = def.dateColumns[0]) {
+  if (column !== "created_at" && def.dateKind === "date") return value;
+  if (!end) return `${value}T00:00:00.000Z`;
+  const next = /* @__PURE__ */ new Date(`${value}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return next.toISOString();
 }
 function fallbackDateFilter(def, from, to) {
-  if (def.dateColumns.length < 2 || !from && !to) return null;
-  const [first, second] = def.dateColumns;
-  const conds = (column) => [
-    ...from ? [`${column}.gte.${bound(def, from, false)}`] : [],
-    ...to ? [`${column}.lte.${bound(def, to, true)}`] : []
-  ];
-  return `and(${conds(first).join(",")}),and(${[`${first}.is.null`, ...conds(second)].join(",")})`;
-}
-function dateBounds(def, from, to) {
-  return { gte: from ? bound(def, from, false) : void 0, lte: to ? bound(def, to, true) : void 0 };
+  if (!from && !to) return null;
+  const columns = effectiveDateColumns(def);
+  return columns.map((column, index) => {
+    const timestamped = column === "created_at" || def.dateKind === "datetime";
+    const conditions = [
+      ...columns.slice(0, index).map((prior) => `${prior}.is.null`),
+      ...from ? [`${column}.gte.${bound(def, from, false, column)}`] : [],
+      ...to ? [`${column}.${timestamped ? "lt" : "lte"}.${bound(def, to, true, column)}`] : []
+    ];
+    return `and(${conditions.join(",")})`;
+  }).join(",");
 }
 
 // src/lib/mcp/supabase.ts
@@ -657,19 +679,19 @@ Tools
 
 Conventions
 - Record ids look like "type:uuid" (for example "maintenance:1b2c..."). Cite records by date and id.
-- Dates are ISO 8601: YYYY-MM-DD, or a full UTC timestamp for counter readings and directive history. Date filters take YYYY-MM-DD and are inclusive.
-- "date" is the record's own date (for maintenance: completed date, else start date). It is null when none is recorded.
+- Dates are YYYY-MM-DD. date_timestamp preserves the exact UTC timestamp for timestamped events and added-date fallbacks; date-only events have no invented time. Date filters take YYYY-MM-DD and are inclusive.
+- "date" is the record's own date (for maintenance: completed date, else start date). If no event date exists, date uses created_at, with date_source naming the source and date_is_fallback=true identifying the added date. If neither exists, date is null.
 - Hours are numbers. tach and hobbs are the instrument readings; hours_airframe, hours_engine and hours_prop are component total times at the event.
 - A missing value is null. Null never means zero. In oil analyses, "qualifiers" marks readings below the lab's detection limit.
 - Text is returned in the owner's words. In lists, long text is cut at 300 characters and named in "truncated_fields"; record_get returns it in full along with detail-only fields.
 - Attachments and linked documents are returned as names only.
-- Lists return "total" and "next_offset" (null on the last page). limit defaults to ${DEFAULT_LIMIT}, maximum ${MAX_LIMIT}. For records_search and timeline, offset + limit cannot exceed ${MAX_WINDOW}; narrow the dates instead.
+- Lists return "total" and "next_offset" (null on the last page). limit defaults to ${DEFAULT_LIMIT}, maximum ${MAX_LIMIT}. For records_search and timeline, offset + limit cannot exceed ${MAX_WINDOW}; narrow the dates instead. Each type must have at most 1,000 matching records so effective dates can be ordered reliably; larger sets return an error requesting a narrower range. Timestamped records precede date-only records on the same day; exact timestamps order same-day readings, then stable ids break ties.
 - Equipment holds only the software version currently on file, with no dated history. Do not present it as the version installed on an earlier date; use dated maintenance records as evidence.
 - MX has no flight log, squawk list, fuel-consumption log, weight and balance or document library. Inspections and oil changes are maintenance records.`;
 var guide_default = defineTool({
   name: "guide",
   title: "Guide",
-  description: "What this server is, that it is read-only, the tool list and the field conventions. Call once per conversation.",
+  description: "Describes this server: read-only aircraft records, the tools, the field conventions.",
   inputSchema: {},
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   handler: async (_args, ctx) => {
@@ -689,7 +711,7 @@ var num = (value) => {
 var aircraft_list_default = defineTool2({
   name: "aircraft_list",
   title: "List aircraft",
-  description: "The signed-in owner's aircraft with registration, make and model, engine model and serial where known, and the latest counter readings.",
+  description: "Lists the signed-in owner's aircraft.",
   inputSchema: {},
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   handler: async (_args, ctx) => {
@@ -748,14 +770,8 @@ function fail(error) {
 }
 function scoped(session, def, filter, columns, head = false) {
   let query = session.supabase.from(def.table).select(columns, { count: "exact", head }).eq("user_id", session.userId).eq("aircraft_id", filter.aircraftId);
-  if (def.dateColumns.length === 1) {
-    const { gte, lte } = dateBounds(def, filter.from, filter.to);
-    if (gte) query = query.gte(def.dateColumns[0], gte);
-    if (lte) query = query.lte(def.dateColumns[0], lte);
-  } else {
-    const range = fallbackDateFilter(def, filter.from, filter.to);
-    if (range) query = query.or(range);
-  }
+  const range = fallbackDateFilter(def, filter.from, filter.to);
+  if (range) query = query.or(range);
   return query;
 }
 function selectColumns(def) {
@@ -767,30 +783,26 @@ async function countRecords(session, def, aircraftId) {
   return count ?? 0;
 }
 async function fetchPage(session, def, filter, offset, limit) {
-  let query = scoped(session, def, filter, selectColumns(def));
-  if (filter.text) {
-    const search = textFilter(def, filter.text);
-    if (!search) return { records: [], total: 0 };
-    query = query.or(search);
-  }
-  query = query.order(def.dateColumns[0], { ascending: false, nullsFirst: false }).order("id", { ascending: true });
-  if (def.dateColumns.length === 1) {
-    const { data: data2, count: count2, error: error2 } = await query.range(offset, offset + limit - 1);
-    if (error2) fail(error2);
-    return { records: (data2 ?? []).map((row) => toRecord(def, row, "list")), total: count2 ?? 0 };
-  }
-  const { data, count, error } = await query.limit(MEMORY_CAP);
-  if (error) fail(error);
-  const rows = [...data ?? []].sort((a, b2) => {
-    const da = recordDate(def, a) ?? "";
-    const db = recordDate(def, b2) ?? "";
-    if (da !== db) return da < db ? 1 : -1;
-    return String(a.id) < String(b2.id) ? -1 : 1;
-  });
-  return {
-    records: rows.slice(offset, offset + limit).map((row) => toRecord(def, row, "list")),
-    total: count ?? rows.length
-  };
+  const rows = [];
+  let total = null;
+  do {
+    let query = scoped(session, def, filter, selectColumns(def));
+    if (filter.text) {
+      const search = textFilter(def, filter.text);
+      if (!search) return { records: [], total: 0 };
+      query = query.or(search);
+    }
+    const { data, count, error } = await query.order("id", { ascending: true }).range(rows.length, Math.min(rows.length + 249, MEMORY_CAP - 1));
+    if (error) fail(error);
+    if (count == null || count > MEMORY_CAP) {
+      throw new ToolError3("This date range has too many records to order reliably. Narrow the dates to 1,000 records or fewer per type.");
+    }
+    total = count;
+    if (!data?.length && rows.length < total) fail({ message: "Incomplete bounded record page" });
+    rows.push(...data ?? []);
+  } while (rows.length < total);
+  const records = sortNewestFirst(rows.map((row) => toRecord(def, row, "list")));
+  return { records: records.slice(offset, offset + limit), total: total ?? 0 };
 }
 async function fetchAcrossTypes(session, filter, offset, limit) {
   const pages = await Promise.all(RECORD_TYPES.map((def) => fetchPage(session, def, filter, 0, offset + limit)));
@@ -811,7 +823,7 @@ async function fetchRecord(session, def, uuid) {
 var record_types_default = defineTool3({
   name: "record_types",
   title: "List record types",
-  description: "Every kind of record MX holds for one aircraft, each with a stable type key, label, description, fields and the number of records.",
+  description: "Describes every type of record held for an aircraft, with its fields and count.",
   inputSchema: { aircraft_id: z.string().describe("Aircraft id from aircraft_list.") },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   handler: async ({ aircraft_id }, ctx) => {
@@ -872,7 +884,7 @@ function parsePaging(limit, offset, windowed) {
 var records_list_default = defineTool4({
   name: "records_list",
   title: "List records of one type",
-  description: "Records of one type for one aircraft, newest first, optionally limited by date range and free text. Returns total and next_offset.",
+  description: "Lists records of one type, newest first, optionally by date range or text; paginated.",
   inputSchema: {
     aircraft_id: aircraftIdArg,
     type: z3.string().describe("Record type key from record_types, for example maintenance."),
@@ -918,7 +930,7 @@ import { z as z4 } from "npm:zod@^3.25.76";
 var record_get_default = defineTool5({
   name: "record_get",
   title: "Get one record",
-  description: "One record in full, including long text, detail-only fields and the names (not contents) of attachments.",
+  description: "Fetches one record in full by its id, with the names of its attachments.",
   inputSchema: { id: z4.string().describe("Record id as returned by the list tools, for example maintenance:1b2c...") },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   handler: async ({ id }, ctx) => {
@@ -938,7 +950,7 @@ import { z as z5 } from "npm:zod@^3.25.76";
 var records_search_default = defineTool6({
   name: "records_search",
   title: "Search all records",
-  description: "Free-text search across every record type for one aircraft, newest first, with the type on each record.",
+  description: "Searches records of every type for text, optionally within a date range; paginated.",
   inputSchema: {
     aircraft_id: aircraftIdArg,
     text: z5.string().describe("Words to find, for example governor."),
@@ -978,7 +990,7 @@ import { defineTool as defineTool7 } from "npm:@lovable.dev/mcp-js@3.7.1";
 var timeline_default = defineTool7({
   name: "timeline",
   title: "Timeline",
-  description: "Every record of every type for one aircraft within a date range, newest first, with the type on each record. Use it for what changed between two dates.",
+  description: "Lists every record of every type in a date range, newest first; paginated.",
   inputSchema: {
     aircraft_id: aircraftIdArg,
     date_from: dateFromArg,

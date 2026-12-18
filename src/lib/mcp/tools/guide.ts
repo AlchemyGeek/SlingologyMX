@@ -15,20 +15,20 @@ Tools
 
 Conventions
 - Record ids look like "type:uuid" (for example "maintenance:1b2c..."). Cite records by date and id.
-- Dates are ISO 8601: YYYY-MM-DD, or a full UTC timestamp for counter readings and directive history. Date filters take YYYY-MM-DD and are inclusive.
-- "date" is the record's own date (for maintenance: completed date, else start date). It is null when none is recorded.
+- Dates are YYYY-MM-DD. date_timestamp preserves the exact UTC timestamp for timestamped events and added-date fallbacks; date-only events have no invented time. Date filters take YYYY-MM-DD and are inclusive.
+- "date" is the record's own date (for maintenance: completed date, else start date). If no event date exists, date uses created_at, with date_source naming the source and date_is_fallback=true identifying the added date. If neither exists, date is null.
 - Hours are numbers. tach and hobbs are the instrument readings; hours_airframe, hours_engine and hours_prop are component total times at the event.
 - A missing value is null. Null never means zero. In oil analyses, "qualifiers" marks readings below the lab's detection limit.
 - Text is returned in the owner's words. In lists, long text is cut at 300 characters and named in "truncated_fields"; record_get returns it in full along with detail-only fields.
 - Attachments and linked documents are returned as names only.
-- Lists return "total" and "next_offset" (null on the last page). limit defaults to ${DEFAULT_LIMIT}, maximum ${MAX_LIMIT}. For records_search and timeline, offset + limit cannot exceed ${MAX_WINDOW}; narrow the dates instead.
+- Lists return "total" and "next_offset" (null on the last page). limit defaults to ${DEFAULT_LIMIT}, maximum ${MAX_LIMIT}. For records_search and timeline, offset + limit cannot exceed ${MAX_WINDOW}; narrow the dates instead. Each type must have at most 1,000 matching records so effective dates can be ordered reliably; larger sets return an error requesting a narrower range. Timestamped records precede date-only records on the same day; exact timestamps order same-day readings, then stable ids break ties.
 - Equipment holds only the software version currently on file, with no dated history. Do not present it as the version installed on an earlier date; use dated maintenance records as evidence.
 - MX has no flight log, squawk list, fuel-consumption log, weight and balance or document library. Inspections and oil changes are maintenance records.`;
 
 export default defineTool({
   name: "guide",
   title: "Guide",
-  description: "What this server is, that it is read-only, the tool list and the field conventions. Call once per conversation.",
+  description: "Describes this server: read-only aircraft records, the tools, the field conventions.",
   inputSchema: {},
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   handler: async (_args, ctx) => {

@@ -3,9 +3,7 @@ import {
   RECORD_TYPES,
   type Json,
   type RecordTypeDef,
-  dateBounds,
   fallbackDateFilter,
-  recordDate,
   sortNewestFirst,
   textFilter,
   toRecord,
@@ -19,7 +17,7 @@ export interface RecordFilter {
   text?: string;
 }
 
-/** Most rows read for a type whose date falls back to a second column and is sorted in memory. */
+/** Maximum complete matching set per type for effective-date sorting. */
 export const MEMORY_CAP = 1000;
 
 function fail(error: { message?: string }): never {
@@ -35,14 +33,8 @@ function scoped(session: McpSession, def: RecordTypeDef, filter: RecordFilter, c
     .eq("user_id", session.userId)
     .eq("aircraft_id", filter.aircraftId);
 
-  if (def.dateColumns.length === 1) {
-    const { gte, lte } = dateBounds(def, filter.from, filter.to);
-    if (gte) query = query.gte(def.dateColumns[0], gte);
-    if (lte) query = query.lte(def.dateColumns[0], lte);
-  } else {
-    const range = fallbackDateFilter(def, filter.from, filter.to);
-    if (range) query = query.or(range);
-  }
+  const range = fallbackDateFilter(def, filter.from, filter.to);
+  if (range) query = query.or(range);
   return query;
 }
 
@@ -64,33 +56,29 @@ export async function fetchPage(
   offset: number,
   limit: number,
 ): Promise<{ records: { [key: string]: Json }[]; total: number }> {
-  let query = scoped(session, def, filter, selectColumns(def));
-  if (filter.text) {
-    const search = textFilter(def, filter.text);
-    if (!search) return { records: [], total: 0 };
-    query = query.or(search);
-  }
-  query = query.order(def.dateColumns[0], { ascending: false, nullsFirst: false }).order("id", { ascending: true });
-
-  if (def.dateColumns.length === 1) {
-    const { data, count, error } = await query.range(offset, offset + limit - 1);
+  const rows: unknown[] = [];
+  let total: number | null = null;
+  // Collect the complete bounded set before sorting on its effective date.
+  // Rebuild each page so a lower Data API cap cannot silently truncate it.
+  do {
+    let query = scoped(session, def, filter, selectColumns(def));
+    if (filter.text) {
+      const search = textFilter(def, filter.text);
+      if (!search) return { records: [], total: 0 };
+      query = query.or(search);
+    }
+    const { data, count, error } = await query.order("id", { ascending: true })
+      .range(rows.length, Math.min(rows.length + 249, MEMORY_CAP - 1));
     if (error) fail(error);
-    return { records: (data ?? []).map((row: unknown) => toRecord(def, row, "list")), total: count ?? 0 };
-  }
-
-  // The date falls back to a second column, so order in memory.
-  const { data, count, error } = await query.limit(MEMORY_CAP);
-  if (error) fail(error);
-  const rows = [...(data ?? [])].sort((a: any, b: any) => {
-    const da = recordDate(def, a) ?? "";
-    const db = recordDate(def, b) ?? "";
-    if (da !== db) return da < db ? 1 : -1;
-    return String(a.id) < String(b.id) ? -1 : 1;
-  });
-  return {
-    records: rows.slice(offset, offset + limit).map((row) => toRecord(def, row, "list")),
-    total: count ?? rows.length,
-  };
+    if (count == null || count > MEMORY_CAP) {
+      throw new ToolError("This date range has too many records to order reliably. Narrow the dates to 1,000 records or fewer per type.");
+    }
+    total = count;
+    if (!data?.length && rows.length < total) fail({ message: "Incomplete bounded record page" });
+    rows.push(...(data ?? []));
+  } while (rows.length < total);
+  const records = sortNewestFirst(rows.map((row) => toRecord(def, row, "list")));
+  return { records: records.slice(offset, offset + limit), total: total ?? 0 };
 }
 
 /** Records of every type merged newest first: the first offset + limit of each type, then one slice. */

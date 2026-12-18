@@ -109,8 +109,43 @@ describe("record catalog", () => {
 
   it("filters fallback-date types on the second column only when the first is empty", () => {
     expect(fallbackDateFilter(maintenance, "2026-10-01", "2026-10-31")).toBe(
-      "and(date_completed.gte.2026-10-01,date_completed.lte.2026-10-31),and(date_completed.is.null,date_started.gte.2026-10-01,date_started.lte.2026-10-31)",
+      "and(date_completed.gte.2026-10-01,date_completed.lte.2026-10-31),and(date_completed.is.null,date_started.gte.2026-10-01,date_started.lte.2026-10-31),and(date_completed.is.null,date_started.is.null,created_at.gte.2026-10-01T00:00:00.000Z,created_at.lt.2026-11-01T00:00:00.000Z)",
     );
-    expect(fallbackDateFilter(oil, "2026-10-01", "2026-10-31")).toBeNull();
+    expect(fallbackDateFilter(oil, "2026-10-01", "2026-10-31")).toContain("and(sample_date.is.null,created_at.gte.2026-10-01T00:00:00.000Z,created_at.lt.2026-11-01T00:00:00.000Z)");
+  });
+});
+
+
+describe("connector date conventions", () => {
+  it("identifies added-date fallbacks without inventing an event", () => {
+    const record = toRecord(equipment, { id: UUID, created_at: "2026-11-05T01:23:45.123456+00:00" }, "list");
+    expect(record).toMatchObject({ date: "2026-11-05", date_source: "created_at", date_is_fallback: true, date_timestamp: "2026-11-05T01:23:45.123456Z" });
+    expect(toRecord(equipment, { id: UUID }, "list")).toMatchObject({ date: null, date_source: null, date_timestamp: null });
+  });
+
+  it("keeps event precedence and never manufactures midnight for a date-only event", () => {
+    expect(toRecord(equipment, { id: UUID, installed_date: "2026-08-12", purchase_date: "2026-07-01", created_at: "2026-11-01T12:00:00Z" }, "full")).toMatchObject({ date: "2026-08-12", date_source: "installed_date", date_is_fallback: false, date_timestamp: null });
+  });
+
+  it("keeps exact timestamps separately, using their UTC calendar day", () => {
+    const counter = getRecordType("counter_reading")!;
+    expect(toRecord(counter, { id: UUID, change_date: "2026-11-04T23:30:00.999999-08:00" }, "list")).toMatchObject({ date: "2026-11-05", date_timestamp: "2026-11-05T07:30:00.999999Z", date_source: "change_date", date_is_fallback: false });
+    const history = getRecordType("directive_history")!;
+    expect(toRecord(history, { id: UUID, created_at: "2026-11-05T10:00:00Z" }, "full")).toMatchObject({ date: "2026-11-05", date_is_fallback: false, date_timestamp: "2026-11-05T10:00:00.000Z" });
+  });
+
+  it("orders same-day readings by microseconds, then stable ids, before date-only events", () => {
+    const rows = [
+      { id: "a", type: "counter_reading", date: "2026-11-05", date_timestamp: "2026-11-05T10:00:00.123Z" },
+      { id: "b", type: "counter_reading", date: "2026-11-05", date_timestamp: "2026-11-05T10:00:00.123456Z" },
+      { id: "c", type: "maintenance", date: "2026-11-05", date_timestamp: null },
+      { id: "d", type: "counter_reading", date: "2026-11-05", date_timestamp: "2026-11-05T10:00:00.123Z" },
+    ];
+    expect(sortNewestFirst(rows).map((row) => row.id)).toEqual(["b", "a", "d", "c"]);
+  });
+
+  it("includes the whole final day at database timestamp precision", () => {
+    expect(fallbackDateFilter(getRecordType("counter_reading")!, "2026-10-01", "2026-10-31")).toContain("change_date.lt.2026-11-01T00:00:00.000Z");
+    expect(fallbackDateFilter(equipment, undefined, "2026-10-31")).toContain("installed_date.is.null,purchase_date.is.null,created_at.lt.2026-11-01T00:00:00.000Z");
   });
 });

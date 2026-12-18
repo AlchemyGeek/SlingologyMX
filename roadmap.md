@@ -7,3 +7,8 @@
 - [x] Backup schema 2.1 and backward-compatible export/import.
 - [x] Tests and signed-in desktop/mobile verification; synthetic lab PDF extraction and backup round-trip passed.
 - [ ] Validate actual laboratory layouts — waiting for user-supplied Blackstone and other lab PDFs.
+
+# Client-independent connector
+- [x] Update descriptions and unified date conventions.
+- [x] Verify tests, generated manifest and real-record examples.
+- [ ] Republish updated connector — waits for owner publication.

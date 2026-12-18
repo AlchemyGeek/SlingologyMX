@@ -10,7 +10,7 @@ const num = (value: unknown): number | null => {
 export default defineTool({
   name: "aircraft_list",
   title: "List aircraft",
-  description: "The signed-in owner's aircraft with registration, make and model, engine model and serial where known, and the latest counter readings.",
+  description: "Lists the signed-in owner's aircraft.",
   inputSchema: {},
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   handler: async (_args, ctx) => {

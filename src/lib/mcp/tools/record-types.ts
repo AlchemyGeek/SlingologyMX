@@ -7,7 +7,7 @@ import { countRecords } from "../records";
 export default defineTool({
   name: "record_types",
   title: "List record types",
-  description: "Every kind of record MX holds for one aircraft, each with a stable type key, label, description, fields and the number of records.",
+  description: "Describes every type of record held for an aircraft, with its fields and count.",
   inputSchema: { aircraft_id: z.string().describe("Aircraft id from aircraft_list.") },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   handler: async ({ aircraft_id }, ctx) => {

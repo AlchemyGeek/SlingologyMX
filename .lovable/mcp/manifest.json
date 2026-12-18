@@ -19,7 +19,7 @@
       {
         "name": "guide",
         "title": "Guide",
-        "description": "What this server is, that it is read-only, the tool list and the field conventions. Call once per conversation.",
+        "description": "Describes this server: read-only aircraft records, the tools, the field conventions.",
         "annotations": {
           "readOnlyHint": true,
           "idempotentHint": true,
@@ -36,7 +36,7 @@
       {
         "name": "aircraft_list",
         "title": "List aircraft",
-        "description": "The signed-in owner's aircraft with registration, make and model, engine model and serial where known, and the latest counter readings.",
+        "description": "Lists the signed-in owner's aircraft.",
         "annotations": {
           "readOnlyHint": true,
           "idempotentHint": true,
@@ -53,7 +53,7 @@
       {
         "name": "record_types",
         "title": "List record types",
-        "description": "Every kind of record MX holds for one aircraft, each with a stable type key, label, description, fields and the number of records.",
+        "description": "Describes every type of record held for an aircraft, with its fields and count.",
         "annotations": {
           "readOnlyHint": true,
           "idempotentHint": true,
@@ -78,7 +78,7 @@
       {
         "name": "records_list",
         "title": "List records of one type",
-        "description": "Records of one type for one aircraft, newest first, optionally limited by date range and free text. Returns total and next_offset.",
+        "description": "Lists records of one type, newest first, optionally by date range or text; paginated.",
         "annotations": {
           "readOnlyHint": true,
           "idempotentHint": true,
@@ -128,7 +128,7 @@
       {
         "name": "record_get",
         "title": "Get one record",
-        "description": "One record in full, including long text, detail-only fields and the names (not contents) of attachments.",
+        "description": "Fetches one record in full by its id, with the names of its attachments.",
         "annotations": {
           "readOnlyHint": true,
           "idempotentHint": true,
@@ -153,7 +153,7 @@
       {
         "name": "records_search",
         "title": "Search all records",
-        "description": "Free-text search across every record type for one aircraft, newest first, with the type on each record.",
+        "description": "Searches records of every type for text, optionally within a date range; paginated.",
         "annotations": {
           "readOnlyHint": true,
           "idempotentHint": true,
@@ -199,7 +199,7 @@
       {
         "name": "timeline",
         "title": "Timeline",
-        "description": "Every record of every type for one aircraft within a date range, newest first, with the type on each record. Use it for what changed between two dates.",
+        "description": "Lists every record of every type in a date range, newest first; paginated.",
         "annotations": {
           "readOnlyHint": true,
           "idempotentHint": true,

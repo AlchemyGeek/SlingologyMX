@@ -8,7 +8,7 @@ import { aircraftIdArg, dateFromArg, dateToArg, limitArg, offsetArg, parsePaging
 export default defineTool({
   name: "records_search",
   title: "Search all records",
-  description: "Free-text search across every record type for one aircraft, newest first, with the type on each record.",
+  description: "Searches records of every type for text, optionally within a date range; paginated.",
   inputSchema: {
     aircraft_id: aircraftIdArg,
     text: z.string().describe("Words to find, for example governor."),
