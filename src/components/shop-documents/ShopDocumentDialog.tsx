@@ -23,6 +23,7 @@ import {
 } from "@/lib/shopDocumentApi";
 import { MarkdownDocument } from "./MarkdownDocument";
 import { ShopDocumentViewer } from "./ShopDocumentViewer";
+import { VisualMarkdownEditor } from "./VisualMarkdownEditor";
 
 interface Props {
   documentId: string;
@@ -39,6 +40,7 @@ export function ShopDocumentDialog({ documentId, ownerName, onClose, onListChang
   });
   const doc = data?.document;
   const [tab, setTab] = useState("review");
+  const [editMode, setEditMode] = useState<"visual" | "markdown">("visual");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [saving, setSaving] = useState(false);
@@ -70,6 +72,7 @@ export function ShopDocumentDialog({ documentId, ownerName, onClose, onListChang
   const save = async (confirmed = false) => {
     if (!doc) return;
     if (!title.trim()) { toast.error("Give the document a title."); return; }
+    if (content.length > MAX_DOCUMENT_LENGTH) { toast.error("That document is too large. Shorten it before saving."); return; }
     if (!confirmed) {
       const lost = threadsOrphanedBy(buildThreads(data!.comments), doc.content, content);
       if (lost.length) { setOrphans(lost); return; }
@@ -171,9 +174,13 @@ export function ShopDocumentDialog({ documentId, ownerName, onClose, onListChang
                   </span>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Written in Markdown. Headings (#, ##, ###) become the sections people comment on; keep a heading's wording to keep its comments in place.
+                  Switch between visual editing and Markdown at any time. Headings become the sections people comment on; keep a heading's wording to keep its comments in place.
                 </p>
-                <div className="grid gap-4 lg:grid-cols-2">
+                <div role="group" aria-label="Editing mode" className="flex gap-2">
+                  <Button type="button" size="sm" variant={editMode === "visual" ? "default" : "outline"} aria-pressed={editMode === "visual"} onClick={() => setEditMode("visual")}>Visual</Button>
+                  <Button type="button" size="sm" variant={editMode === "markdown" ? "default" : "outline"} aria-pressed={editMode === "markdown"} onClick={() => setEditMode("markdown")}>Markdown</Button>
+                </div>
+                {editMode === "visual" ? <VisualMarkdownEditor content={content} onChange={setContent} /> : <div className="grid gap-4 lg:grid-cols-2">
                   <div>
                     <Label htmlFor="shop-doc-content">Markdown</Label>
                     <Textarea id="shop-doc-content" value={content} maxLength={MAX_DOCUMENT_LENGTH} onChange={(e) => setContent(e.target.value)}
@@ -185,7 +192,7 @@ export function ShopDocumentDialog({ documentId, ownerName, onClose, onListChang
                       <MarkdownDocument content={content} sections={previewSections} />
                     </div>
                   </div>
-                </div>
+                </div>}
               </div>
             </TabsContent>
 

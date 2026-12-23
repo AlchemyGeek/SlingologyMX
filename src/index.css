@@ -354,4 +354,9 @@ All colors MUST be HSL.
   .shop-md th { @apply bg-muted font-semibold; }
   .shop-md hr { @apply my-4; }
   .shop-md img { @apply max-w-full; }
+  .shop-md ul[data-type="taskList"] { @apply list-none pl-1; }
+  .shop-md li[data-checked] { @apply flex items-start gap-2; }
+  .shop-md li[data-checked] > label { @apply mt-2 shrink-0; }
+  .shop-md li[data-checked] > div { @apply min-w-0 flex-1; }
+  .shop-md .selectedCell { @apply bg-primary/10; }
 }

@@ -14,6 +14,7 @@
 - [ ] Republish updated connector — waits for owner publication.
 
 # Shop documents
+- [x] Visual/Markdown editing modes; 10 tests passed, signed-in desktop/phone checks verified exact source preservation on switching, visual bold editing, saved review, and task layout.
 - [x] Markdown documents on maintenance records with share link, shop comments, unassigned/move, undo and backup 2.3; full flow checked in a browser.
 - [ ] Publish so shops can open share links on the live site — waits for owner publication.
 - [ ] Versions of a document — deferred by the owner ("consider later").
