@@ -1170,6 +1170,7 @@ const DataManagement = () => {
                     <li>• Subscriptions and notifications</li>
                     <li>• Maintenance logs, oil analysis samples and compliance records</li>
                     <li>• Directives, directive status, and history</li>
+                    <li>• Shop documents with their reviewers and comments (share links are not exported)</li>
                   </ul>
                   <p className="text-sm text-muted-foreground mt-3">
                     <strong>Not included:</strong> Bug reports, feature requests, and profile information.
