@@ -627,3 +627,12 @@ SlingologyMX is provided for planning and situational awareness only. It is not 
 ## Receipt Scanning
 - Transaction and Maintenance forms have a "Scan receipt" button (PDF or photo). The file is read once and never stored.
 - Readable details pre-fill the form (title, date, amount/costs split into parts/labor/other, currency, category, vendor, mechanic, Tach/Hobbs when labeled); vendor, invoice #, fuel gallons, tax and line items go into notes. Unreadable fields stay as they were; the user reviews before saving.
+
+## Shop Documents
+
+- A maintenance record can hold one or more shop documents written in Markdown (edited in MX or imported/exported as `.md`).
+- Each document has a share link, off by default. With the link, a shop reads that document only and comments under a name and email entered once per device; no MX account is needed.
+- Comments attach to a level 1–3 heading or to the whole document, support replies, Open/Resolved with an optional note, and a 15-minute edit/delete window for the author.
+- Comments follow a heading by its wording. When a heading is renamed or removed, its comments are kept and marked Unassigned; the owner can move a thread (with its replies) to a current section. Saving warns before this happens.
+- Turning the link off, or replacing it, stops access immediately. Editing never changes the link.
+- Backup schema 2.3 carries documents, reviewers and comments without link secrets; restored documents come back private with a new link.

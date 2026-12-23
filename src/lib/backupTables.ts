@@ -21,7 +21,25 @@ export const BACKUP_TABLES = [
   { key: "transactions", label: "Transactions" },
   { key: "reserves", label: "Reserves" },
   { key: "oil_analysis_samples", label: "Oil Analysis Samples" },
+  { key: "maintenance_documents", label: "Shop Documents" },
+  { key: "maintenance_document_reviewers", label: "Shop Document Reviewers" },
+  { key: "maintenance_document_comments", label: "Shop Document Comments" },
 ] as const;
+
+/**
+ * Fields that never leave the account in a backup: the owner id (replaced on restore),
+ * and the secrets behind a shop document's share link, so a backup file cannot be used
+ * to open or impersonate anyone on a shared document.
+ */
+export const BACKUP_OMITTED_FIELDS = ["user_id", "share_token", "device_token_hashes"] as const;
+
+export function sanitizeBackupRecords(records: any[]): any[] {
+  return records.map((record) => {
+    const copy = { ...record };
+    BACKUP_OMITTED_FIELDS.forEach((field) => delete copy[field]);
+    return copy;
+  });
+}
 
 export type BackupTableKey = (typeof BACKUP_TABLES)[number]["key"];
 export type BackupTables = Record<BackupTableKey, any[]>;

@@ -15,7 +15,7 @@ import {
   type UnrecognizedTable,
 } from "./backupTables";
 
-export const CURRENT_SCHEMA_VERSION = "2.2";
+export const CURRENT_SCHEMA_VERSION = "2.3";
 
 export interface ExportData {
   version: string;
@@ -293,6 +293,20 @@ const MIGRATIONS: Migration[] = [
       version: "2.2",
       aircraft: data.aircraft ? { cylinder_count: 4, compression_warning_threshold: 60, ...data.aircraft } : data.aircraft,
       tables: { ...data.tables, maintenance_logs: (data.tables.maintenance_logs ?? []).map((l: any) => ({ cylinder_compressions: null, ...l })) },
+    }),
+  },  {
+    fromVersion: "2.2",
+    toVersion: "2.3",
+    description: "Add shop documents, their reviewers and comments",
+    migrate: (data: any) => ({
+      ...data,
+      version: "2.3",
+      tables: {
+        ...data.tables,
+        maintenance_documents: data.tables.maintenance_documents ?? [],
+        maintenance_document_reviewers: data.tables.maintenance_document_reviewers ?? [],
+        maintenance_document_comments: data.tables.maintenance_document_comments ?? [],
+      },
     }),
   },
 ];

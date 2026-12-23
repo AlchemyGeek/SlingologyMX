@@ -64,7 +64,7 @@ describe("Oil analysis rules",()=>{
   it("upgrades old backups without modifying history",()=>{
     const original={version:"2.0",tables:{maintenance_logs:[{id:"history",tach_at_event:123}],oil_analysis_samples:[]}};
     const result=migrateToCurrentVersion(original);
-    expect(result.data?.version).toBe("2.2");
+    expect(result.data?.version).toBe("2.3");
     expect(result.data?.tables.oil_analysis_samples).toEqual([]);
     expect(result.data?.tables.maintenance_logs).toEqual([{id:"history",tach_at_event:123,cylinder_compressions:null}]);
   });

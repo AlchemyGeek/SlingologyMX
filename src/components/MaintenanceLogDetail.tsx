@@ -20,6 +20,7 @@ import { ArrowLeft, Pencil, Trash2, FileCheck } from "lucide-react";
 import { parseLocalDate } from "@/lib/utils";
 import { formatCurrency } from "@/lib/currency";
 import { supabase } from "@/integrations/supabase/client";
+import { ShopDocumentsCard } from "./shop-documents/ShopDocumentsCard";
 import { getMaintenanceStatus, getShopTimeLabel } from "@/lib/maintenanceStatus";
 
 interface ComplianceEntry {
@@ -217,6 +218,9 @@ const MaintenanceLogDetail = ({ log, onClose, onEdit, onDelete, userCurrency = "
             </CardContent>
           </Card>
         )}
+
+        {/* Shop communication */}
+        <ShopDocumentsCard log={log} />
 
         {/* Linked Compliance Entries */}
         {complianceEntries.length > 0 && (

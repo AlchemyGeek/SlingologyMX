@@ -50,6 +50,13 @@
       "when": 1797487102203,
       "tag": "0006_commitment_transactions_shared_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798066924200,
+      "tag": "0007_maintenance_shop_documents",
+      "breakpoints": true
     }
   ]
 }

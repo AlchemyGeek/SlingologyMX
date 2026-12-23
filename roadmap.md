@@ -12,3 +12,8 @@
 - [x] Update descriptions and unified date conventions.
 - [x] Verify tests, generated manifest and real-record examples.
 - [ ] Republish updated connector — waits for owner publication.
+
+# Shop documents
+- [x] Markdown documents on maintenance records with share link, shop comments, unassigned/move, undo and backup 2.3; full flow checked in a browser.
+- [ ] Publish so shops can open share links on the live site — waits for owner publication.
+- [ ] Versions of a document — deferred by the owner ("consider later").

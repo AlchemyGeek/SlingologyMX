@@ -50,6 +50,7 @@ import {
   emptyRecordCounts,
   totalRecords,
   type BackupTableKey,
+  sanitizeBackupRecords,
   type RecordCounts,
   type UnrecognizedTable,
 } from "@/lib/backupTables";
@@ -119,9 +120,8 @@ const DataManagement = () => {
       // Every record of every kind in the shared backup list, for the selected aircraft
       const fetched = await fetchBackupTables(user.id, selectedAircraftId);
 
-      // Remove user_id from exported data (will be replaced on import)
-      const sanitizeRecords = (records: any[]) => 
-        records.map(({ user_id, ...rest }) => rest);
+      // Remove the owner id (replaced on import) and share-link secrets
+      const sanitizeRecords = sanitizeBackupRecords;
 
       // Fetch aircraft identity (registration, model, serial number)
       const { data: aircraftRow } = await supabase
@@ -221,6 +221,7 @@ const DataManagement = () => {
         transactions: {},
         reserves: {},
         oilSamples: {},
+        shopDocuments: {},
       };
 
       // Sort records by created_at for consistent numbering and build mappings
@@ -240,6 +241,8 @@ const DataManagement = () => {
       const transactions = (transactionsRes.data || []).sort(sortByCreated);
       const reserves = (reservesRes.data || []).sort(sortByCreated);
       const oilSamples = (oilSamplesRes.data || []).sort(sortByCreated);
+      const shopDocuments = [...fetched.maintenance_documents].sort(sortByCreated);
+      const shopComments = [...fetched.maintenance_document_comments].sort(sortByCreated);
 
       // Build ID maps
       counters.forEach((r, i) => { idMaps.counters[r.id] = createHumanId("CTR", r.id, r.created_at, i); });
@@ -256,6 +259,7 @@ const DataManagement = () => {
       reserves.forEach((r, i) => { idMaps.reserves[r.id] = createHumanId("RSV", r.id, r.created_at, i); });
 
       oilSamples.forEach((r, i) => { idMaps.oilSamples[r.id] = createHumanId("OIL", r.id, r.created_at, i); });
+      shopDocuments.forEach((r, i) => { idMaps.shopDocuments[r.id] = createHumanId("DOC", r.id, r.created_at, i); });
 
       // Transform records: replace UUIDs with human-readable IDs
       const transformRecord = (record: any, ownIdMap: Record<string, string>) => {
@@ -311,6 +315,27 @@ const DataManagement = () => {
         "Transactions": transactions.map(r => transformRecord(r, idMaps.transactions)),
         "Reserves": reserves.map(r => transformRecord(r, idMaps.reserves)),
         "Oil Analysis Samples": oilSamples.map(r => transformRecord(r, idMaps.oilSamples)),
+        // A spreadsheet cell holds about 32,000 characters; the JSON backup keeps the full text
+        "Shop Documents": shopDocuments.map(r => ({
+          id: idMaps.shopDocuments[r.id],
+          maintenance_log_id: idMaps.maintenanceLogs[r.maintenance_log_id] ?? r.maintenance_log_id,
+          title: r.title,
+          content: String(r.content ?? "").slice(0, 32000),
+          shared: r.share_enabled,
+          created_at: r.created_at,
+          updated_at: r.updated_at,
+        })),
+        "Shop Comments": shopComments.map(r => ({
+          document_id: idMaps.shopDocuments[r.document_id] ?? r.document_id,
+          section: r.section_heading ?? (r.section_id ? r.section_id : "Whole document"),
+          is_reply: !!r.parent_id,
+          author_name: r.author_name,
+          from_owner: r.reviewer_id === null,
+          body: r.body,
+          status: r.parent_id ? "" : r.status,
+          resolution_note: r.resolution_note ?? "",
+          created_at: r.created_at,
+        })),
       };
 
       // Create workbook with separate worksheets
@@ -956,6 +981,74 @@ const DataManagement = () => {
         if (error) throw error;
         idMap[id] = newId; inserted.oil_analysis_samples++;
       }
+        },
+
+        // Shop documents come back private: their share links are not in a backup, so
+        // each restored document gets a new link that the owner turns on again.
+        maintenance_documents: async (rows, tableIndex) => {
+          for (let i = 0; i < rows.length; i++) {
+            const record = rows[i];
+            updateProgress("maintenance_documents", i, rows.length, tableIndex);
+            const logId = idMap[record.maintenance_log_id];
+            if (!logId) { failed.maintenance_documents++; continue; }
+            const { data: matches, error: lookupError } = await supabase.from("maintenance_documents").select("id")
+              .eq("user_id", user.id).eq("aircraft_id", selectedAircraftId)
+              .eq("maintenance_log_id", logId).eq("title", record.title).limit(1);
+            if (lookupError) throw lookupError;
+            if (matches?.[0]) { idMap[record.id] = matches[0].id; skipped.maintenance_documents++; continue; }
+            const { id, user_id, aircraft_id, maintenance_log_id, share_token, share_enabled, ...rest } = record;
+            const newId = generateId();
+            const { error } = await supabase.from("maintenance_documents").insert({
+              ...rest, id: newId, user_id: user.id, aircraft_id: selectedAircraftId, maintenance_log_id: logId, share_enabled: false,
+            });
+            if (error) { console.error("Insert maintenance_documents error:", error); failed.maintenance_documents++; continue; }
+            idMap[id] = newId; inserted.maintenance_documents++;
+          }
+        },
+
+        maintenance_document_reviewers: async (rows, tableIndex) => {
+          for (let i = 0; i < rows.length; i++) {
+            const record = rows[i];
+            updateProgress("maintenance_document_reviewers", i, rows.length, tableIndex);
+            const documentId = idMap[record.document_id];
+            if (!documentId) { failed.maintenance_document_reviewers++; continue; }
+            const { data: matches, error: lookupError } = await supabase.from("maintenance_document_reviewers").select("id")
+              .eq("document_id", documentId).eq("email", record.email).limit(1);
+            if (lookupError) throw lookupError;
+            if (matches?.[0]) { idMap[record.id] = matches[0].id; skipped.maintenance_document_reviewers++; continue; }
+            const { id, user_id, aircraft_id, document_id, device_token_hashes, ...rest } = record;
+            const newId = generateId();
+            const { error } = await supabase.from("maintenance_document_reviewers").insert({
+              ...rest, id: newId, user_id: user.id, aircraft_id: selectedAircraftId, document_id: documentId,
+            });
+            if (error) { console.error("Insert maintenance_document_reviewers error:", error); failed.maintenance_document_reviewers++; continue; }
+            idMap[id] = newId; inserted.maintenance_document_reviewers++;
+          }
+        },
+
+        maintenance_document_comments: async (rows, tableIndex) => {
+          // Top-level comments first, so every reply finds the comment it answers
+          const ordered = [...rows.filter((r) => !r.parent_id), ...rows.filter((r) => r.parent_id)];
+          for (let i = 0; i < ordered.length; i++) {
+            const record = ordered[i];
+            updateProgress("maintenance_document_comments", i, ordered.length, tableIndex);
+            const documentId = idMap[record.document_id];
+            const parentId = record.parent_id ? idMap[record.parent_id] : null;
+            if (!documentId || (record.parent_id && !parentId)) { failed.maintenance_document_comments++; continue; }
+            const { data: matches, error: lookupError } = await supabase.from("maintenance_document_comments").select("id")
+              .eq("document_id", documentId).eq("created_at", record.created_at)
+              .eq("author_name", record.author_name).limit(1);
+            if (lookupError) throw lookupError;
+            if (matches?.[0]) { idMap[record.id] = matches[0].id; skipped.maintenance_document_comments++; continue; }
+            const { id, user_id, aircraft_id, document_id, parent_id, reviewer_id, ...rest } = record;
+            const newId = generateId();
+            const { error } = await supabase.from("maintenance_document_comments").insert({
+              ...rest, id: newId, user_id: user.id, aircraft_id: selectedAircraftId, document_id: documentId,
+              parent_id: parentId, reviewer_id: reviewer_id ? idMap[reviewer_id] || null : null,
+            });
+            if (error) { console.error("Insert maintenance_document_comments error:", error); failed.maintenance_document_comments++; continue; }
+            idMap[id] = newId; inserted.maintenance_document_comments++;
+          }
         },
 
       };

@@ -1328,6 +1328,242 @@ export type Database = {
           },
         ]
       }
+      maintenance_document_comments: {
+        Row: {
+          aircraft_id: string
+          author_name: string
+          body: string
+          created_at: string
+          document_id: string
+          edited_at: string | null
+          id: string
+          parent_id: string | null
+          resolution_note: string | null
+          reviewer_id: string | null
+          section_heading: string | null
+          section_id: string | null
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          aircraft_id: string
+          author_name: string
+          body: string
+          created_at?: string
+          document_id: string
+          edited_at?: string | null
+          id?: string
+          parent_id?: string | null
+          resolution_note?: string | null
+          reviewer_id?: string | null
+          section_heading?: string | null
+          section_id?: string | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          aircraft_id?: string
+          author_name?: string
+          body?: string
+          created_at?: string
+          document_id?: string
+          edited_at?: string | null
+          id?: string
+          parent_id?: string | null
+          resolution_note?: string | null
+          reviewer_id?: string | null
+          section_heading?: string | null
+          section_id?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "maintenance_document_comments_aircraft_id_fkey"
+            columns: ["aircraft_id"]
+            isOneToOne: false
+            referencedRelation: "aircraft"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "maintenance_document_comments_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "maintenance_documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "maintenance_document_comments_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "maintenance_document_comments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "maintenance_document_comments_reviewer_id_fkey"
+            columns: ["reviewer_id"]
+            isOneToOne: false
+            referencedRelation: "maintenance_document_reviewers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "maintenance_document_comments_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "maintenance_document_comments_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "public_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      maintenance_document_reviewers: {
+        Row: {
+          aircraft_id: string
+          device_token_hashes: string[]
+          document_id: string
+          email: string
+          first_seen_at: string
+          id: string
+          last_seen_at: string
+          name: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          aircraft_id: string
+          device_token_hashes?: string[]
+          document_id: string
+          email: string
+          first_seen_at?: string
+          id?: string
+          last_seen_at?: string
+          name: string
+          user_id: string
+        }
+        Update: {
+          aircraft_id?: string
+          device_token_hashes?: string[]
+          document_id?: string
+          email?: string
+          first_seen_at?: string
+          id?: string
+          last_seen_at?: string
+          name?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "maintenance_document_reviewers_aircraft_id_fkey"
+            columns: ["aircraft_id"]
+            isOneToOne: false
+            referencedRelation: "aircraft"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "maintenance_document_reviewers_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "maintenance_documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "maintenance_document_reviewers_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "maintenance_document_reviewers_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "public_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      maintenance_documents: {
+        Row: {
+          aircraft_id: string
+          content: string
+          created_at: string
+          id: string
+          last_comment_at: string | null
+          last_owner_seen_at: string | null
+          maintenance_log_id: string
+          share_enabled: boolean
+          share_token: string
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          aircraft_id: string
+          content?: string
+          created_at?: string
+          id?: string
+          last_comment_at?: string | null
+          last_owner_seen_at?: string | null
+          maintenance_log_id: string
+          share_enabled?: boolean
+          share_token?: string
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          aircraft_id?: string
+          content?: string
+          created_at?: string
+          id?: string
+          last_comment_at?: string | null
+          last_owner_seen_at?: string | null
+          maintenance_log_id?: string
+          share_enabled?: boolean
+          share_token?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "maintenance_documents_aircraft_id_fkey"
+            columns: ["aircraft_id"]
+            isOneToOne: false
+            referencedRelation: "aircraft"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "maintenance_documents_maintenance_log_id_fkey"
+            columns: ["maintenance_log_id"]
+            isOneToOne: false
+            referencedRelation: "maintenance_logs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "maintenance_documents_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "maintenance_documents_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "public_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       maintenance_logs: {
         Row: {
           aircraft_id: string

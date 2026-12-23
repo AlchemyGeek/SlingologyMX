@@ -14,3 +14,6 @@ verify_jwt = false
 
 [functions.decrement-access-code]
 verify_jwt = false
+
+[functions.shop-document]
+verify_jwt = false

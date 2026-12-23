@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { BACKUP_TABLES, BACKUP_TABLE_KEYS, countBackupRecords, totalRecords } from "./backupTables";
+import { BACKUP_TABLES, BACKUP_TABLE_KEYS, countBackupRecords, sanitizeBackupRecords, totalRecords } from "./backupTables";
 import { CURRENT_SCHEMA_VERSION, migrateToCurrentVersion } from "./schemaMigrations";
 
 const oneOfEach = () => Object.fromEntries(BACKUP_TABLE_KEYS.map((k) => [k, [{ id: `${k}-1` }]]));
@@ -36,5 +36,14 @@ describe("backup and restore share one record list", () => {
     expect(countBackupRecords(r.data!.tables).equipment).toBe(1);
     expect(countBackupRecords(r.data!.tables).transactions).toBe(0);
     expect(migrateToCurrentVersion({ version: CURRENT_SCHEMA_VERSION, exportDate: "x", tables: { reserves: {} } }).success).toBe(false);
+  });
+
+  it("backs up shop documents after the maintenance records they belong to, without link secrets", () => {
+    const order = (k: string) => BACKUP_TABLE_KEYS.indexOf(k as any);
+    expect(order("maintenance_documents")).toBeGreaterThan(order("maintenance_logs"));
+    expect(order("maintenance_document_reviewers")).toBeGreaterThan(order("maintenance_documents"));
+    expect(order("maintenance_document_comments")).toBeGreaterThan(order("maintenance_document_reviewers"));
+    expect(sanitizeBackupRecords([{ id: "d", user_id: "u", title: "Work list", content: "# A", share_token: "secret", device_token_hashes: ["h"] }]))
+      .toEqual([{ id: "d", title: "Work list", content: "# A" }]);
   });
 });

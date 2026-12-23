@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { migrateToCurrentVersion } from "./schemaMigrations";
+import { CURRENT_SCHEMA_VERSION, migrateToCurrentVersion } from "./schemaMigrations";
 
 const base = (version: string, aircraft: any, logs: any[]) => ({
   version, exportDate: "2026-11-01", aircraft,
@@ -10,7 +10,7 @@ const base = (version: string, aircraft: any, logs: any[]) => ({
 describe("2.2 compression fields", () => {
   it("upgrades 2.1 backups with 4 cylinders, 60 threshold, no readings", () => {
     const r = migrateToCurrentVersion(base("2.1", { registration: "N1", model_make: null, serial_number: null }, [{ id: "a" }]));
-    expect(r.data!.version).toBe("2.2");
+    expect(r.data!.version).toBe(CURRENT_SCHEMA_VERSION);
     expect(r.data!.aircraft!.cylinder_count).toBe(4);
     expect(r.data!.aircraft!.compression_warning_threshold).toBe(60);
     expect(r.data!.tables.maintenance_logs[0].cylinder_compressions).toBeNull();
@@ -20,5 +20,21 @@ describe("2.2 compression fields", () => {
     expect(r.data!.aircraft!.cylinder_count).toBe(6);
     expect(r.data!.aircraft!.compression_warning_threshold).toBe(55);
     expect(r.data!.tables.maintenance_logs[0].cylinder_compressions).toEqual([72, 74]);
+  });
+});
+
+describe("2.3 shop documents", () => {
+  it("upgrades a 2.2 backup with no shop documents and keeps the ones a 2.3 backup holds", () => {
+    const old = migrateToCurrentVersion(base("2.2", null, []));
+    expect(old.data!.version).toBe("2.3");
+    expect(old.data!.tables.maintenance_documents).toEqual([]);
+    expect(old.data!.tables.maintenance_document_comments).toEqual([]);
+    const current: any = base("2.3", null, []);
+    current.tables.maintenance_documents = [{ id: "d1", title: "Work list" }];
+    current.tables.maintenance_document_comments = [{ id: "c1", document_id: "d1" }];
+    const r = migrateToCurrentVersion(current);
+    expect(r.data!.tables.maintenance_documents).toHaveLength(1);
+    expect(r.data!.tables.maintenance_document_comments).toHaveLength(1);
+    expect(r.unrecognizedTables).toEqual([]);
   });
 });

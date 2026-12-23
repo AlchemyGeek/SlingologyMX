@@ -331,3 +331,27 @@ All colors MUST be HSL.
     font-size: 10px !important;
   }
 }
+@layer components {
+  /* Rendered Markdown in shop documents */
+  .shop-md { @apply text-sm leading-relaxed text-foreground break-words; }
+  .shop-md h1 { @apply mt-6 mb-3 text-2xl font-bold tracking-tight first:mt-0; }
+  .shop-md h2 { @apply mt-6 mb-2 border-b pb-1 text-xl font-semibold first:mt-0; }
+  .shop-md h3 { @apply mt-4 mb-2 text-lg font-semibold; }
+  .shop-md h4, .shop-md h5, .shop-md h6 { @apply mt-3 mb-1 font-semibold; }
+  .shop-md p { @apply my-2; }
+  .shop-md ul { @apply my-2 list-disc pl-6; }
+  .shop-md ol { @apply my-2 list-decimal pl-6; }
+  .shop-md li { @apply my-1; }
+  .shop-md ul.contains-task-list { @apply list-none pl-1; }
+  .shop-md li.task-list-item input { @apply mr-2 align-middle; }
+  .shop-md a { @apply text-primary underline underline-offset-2; }
+  .shop-md blockquote { @apply my-3 border-l-4 pl-4 text-muted-foreground; }
+  .shop-md code { @apply rounded bg-muted px-1 py-0.5 font-mono text-xs; }
+  .shop-md pre { @apply my-3 overflow-x-auto rounded-md bg-muted p-3; }
+  .shop-md pre code { @apply bg-transparent p-0; }
+  .shop-md table { @apply my-3 block w-full overflow-x-auto border-collapse text-left; }
+  .shop-md th, .shop-md td { @apply border px-3 py-1.5; }
+  .shop-md th { @apply bg-muted font-semibold; }
+  .shop-md hr { @apply my-4; }
+  .shop-md img { @apply max-w-full; }
+}

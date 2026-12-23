@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import MaintenanceLogList from "./MaintenanceLogList";
 import MaintenanceLogForm from "./MaintenanceLogForm";
 import MaintenanceLogDetail from "./MaintenanceLogDetail";
+import { restoreShopDocuments, snapshotShopDocuments, type ShopDocumentsSnapshot } from "@/lib/shopDocumentApi";
 import { AircraftCounters } from "@/hooks/useAircraftCounters";
 import { useUserCurrency } from "@/hooks/useUserCurrency";
 import { voidMaintenanceTransactions } from "@/hooks/useMaintenanceTransactions";
@@ -143,6 +144,7 @@ const MaintenanceLogsPanel = ({ userId, aircraftId, counters, onUpdateGlobalCoun
   let cascadedNotifications: any[] = [];
   let cascadedCompliance: any[] = [];
   let voidedTransactionIds: string[] = [];
+  let shopDocuments: ShopDocumentsSnapshot = { documents: [], reviewers: [], comments: [] };
 
   const { deleteWithUndo } = useUndoDelete({
     tableName: "maintenance_logs",
@@ -171,6 +173,9 @@ const MaintenanceLogsPanel = ({ userId, aircraftId, counters, onUpdateGlobalCoun
         .eq("user_id", userId)
         .neq("status", "Voided");
       voidedTransactionIds = (txData || []).map(t => t.id);
+
+      // Shop documents are removed with the record; keep a copy for Undo
+      shopDocuments = await snapshotShopDocuments(id);
 
       await voidMaintenanceTransactions(id, userId);
       await supabase
@@ -207,6 +212,9 @@ const MaintenanceLogsPanel = ({ userId, aircraftId, counters, onUpdateGlobalCoun
         await supabase.from("maintenance_directive_compliance").insert(cascadedCompliance);
         cascadedCompliance = [];
       }
+      // Restore shop documents with their comments and share links
+      await restoreShopDocuments(shopDocuments);
+      shopDocuments = { documents: [], reviewers: [], comments: [] };
       fetchLogs();
       onRecordChanged?.();
     },
