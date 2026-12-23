@@ -8,7 +8,7 @@ export default defineMcp({
   name: "slingologymx",
   title: "SlingologyMX",
   // Keep in step with the app version in package.json.
-  version: "26.12.01",
+  version: "26.12.02",
   instructions:
     "Read-only access to the signed-in owner's aircraft maintenance records in SlingologyMX. Call guide first, then aircraft_list. Cite records by date and id. Nothing can be changed through this server.",
   auth: auth.oauth.issuer({

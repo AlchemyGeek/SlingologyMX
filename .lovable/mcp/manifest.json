@@ -12,7 +12,7 @@
   "mcp": {
     "server": {
       "name": "slingologymx",
-      "version": "26.12.01",
+      "version": "26.12.02",
       "title": "SlingologyMX"
     },
     "tools": [
