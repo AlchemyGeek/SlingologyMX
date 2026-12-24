@@ -9,6 +9,10 @@ export const MAX_COMMENT_LENGTH = 4000;
 export const MAX_DOCUMENT_LENGTH = 200000;
 export const WHOLE_DOC = "__whole__";
 
+/** One unread badge per document, cleared by viewing rather than resolving comments. */
+export const hasNewComments = (d: { last_comment_at: string | null; last_owner_seen_at: string | null }) =>
+  !!d.last_comment_at && (!d.last_owner_seen_at || Date.parse(d.last_comment_at) > Date.parse(d.last_owner_seen_at));
+
 export interface DocSection {
   /** Stable id made from the heading text, so comments survive edits and re-imports. */
   id: string;

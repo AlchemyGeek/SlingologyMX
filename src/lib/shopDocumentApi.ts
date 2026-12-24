@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { DocComment } from "./shopDocument";
+export { hasNewComments } from "./shopDocument";
 
 export const COMMENT_COLS =
   "id,document_id,section_id,section_heading,parent_id,reviewer_id,author_name,body,status,resolution_note,created_at,edited_at";
@@ -49,9 +50,6 @@ const fail = (error: { message: string } | null) => {
 
 export const shareUrl = (token: string) => `${window.location.origin}/shop/${token}`;
 export const newShareToken = () => crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
-
-export const hasNewComments = (d: Pick<ShopDocument, "last_comment_at" | "last_owner_seen_at">) =>
-  !!d.last_comment_at && (!d.last_owner_seen_at || d.last_comment_at > d.last_owner_seen_at);
 
 // ---- Owner (signed in; row-level rules keep this to their own records) ----
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Copy, Download, ExternalLink, FileUp, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -34,6 +34,7 @@ interface Props {
 }
 
 export function ShopDocumentDialog({ documentId, ownerName, onClose, onListChanged }: Props) {
+  const queryClient = useQueryClient();
   const { data, error, isLoading, isFetching, refetch } = useQuery({
     queryKey: ["shop-document", documentId],
     queryFn: () => getShopDocument(documentId),
@@ -54,7 +55,10 @@ export function ShopDocumentDialog({ documentId, ownerName, onClose, onListChang
     loadedFor.current = doc.id;
     setTitle(doc.title);
     setContent(doc.content);
-    updateShopDocument(doc.id, { last_owner_seen_at: new Date().toISOString() }).then(onListChanged).catch(() => {});
+    updateShopDocument(doc.id, { last_owner_seen_at: new Date().toISOString() }).then(() => {
+      queryClient.invalidateQueries({ queryKey: ["shop-comment-reminders"] });
+      onListChanged();
+    }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc]);
 

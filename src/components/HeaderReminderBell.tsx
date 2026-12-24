@@ -9,6 +9,16 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import type { DashboardView } from "./DashboardSidebar";
 import { parseLocalDate } from "@/lib/utils";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { hasNewComments } from "@/lib/shopDocument";
+import { ShopDocumentDialog } from "./shop-documents/ShopDocumentDialog";
+
+interface CommentReminder {
+  id: string;
+  title: string;
+  last_comment_at: string | null;
+  last_owner_seen_at: string | null;
+}
 
 interface HeaderReminderBellProps {
   userId: string;
@@ -46,6 +56,42 @@ export function HeaderReminderBell({
   const [txCount, setTxCount] = useState(0);
   const [open, setOpen] = useState(false);
   const [snoozedUntil, setSnoozedUntil] = useState<number | null>(null);
+  const [documentId, setDocumentId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const { data: commentDocuments = [], error: commentError } = useQuery({
+    queryKey: ["shop-comment-reminders", userId, aircraftId],
+    enabled: !!userId && !!aircraftId,
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const rows: CommentReminder[] = [];
+      for (;;) {
+        const { data, error } = await supabase.from("maintenance_documents")
+          .select("id,title,last_comment_at,last_owner_seen_at")
+          .eq("user_id", userId).eq("aircraft_id", aircraftId)
+          .not("last_comment_at", "is", null).order("id")
+          .range(rows.length, rows.length + 999);
+        if (error) throw error;
+        if (!data?.length) break;
+        rows.push(...data);
+      }
+      return rows.filter(hasNewComments).sort((a, b) => Date.parse(b.last_comment_at!) - Date.parse(a.last_comment_at!));
+    },
+  });
+  const { data: ownerName = "Owner" } = useQuery({
+    queryKey: ["profile-name", userId],
+    enabled: !!documentId,
+    queryFn: async () => {
+      const { data } = await supabase.from("profiles").select("name").eq("id", userId).maybeSingle();
+      return data?.name?.trim() || "Owner";
+    },
+  });
+
+  useEffect(() => { setDocumentId(null); }, [userId, aircraftId]);
+
+  const refreshComments = () => {
+    queryClient.invalidateQueries({ queryKey: ["shop-comment-reminders", userId, aircraftId] });
+    queryClient.invalidateQueries({ queryKey: ["shop-documents"] });
+  };
 
   // Load snooze state whenever user/aircraft changes
   useEffect(() => {
@@ -121,10 +167,10 @@ export function HeaderReminderBell({
     return () => clearTimeout(id);
   }, [snoozedUntil]);
 
-  const total = overdueCount + txCount;
+  const total = overdueCount + txCount + commentDocuments.length;
 
-  if (snoozedUntil && snoozedUntil > Date.now()) return null;
-  if (total === 0) return null;
+  const showBell = total > 0 && !(snoozedUntil && snoozedUntil > Date.now());
+  if (!showBell && !documentId) return null;
 
   const handleSnooze = () => {
     const until = Date.now() + SNOOZE_MS;
@@ -139,7 +185,8 @@ export function HeaderReminderBell({
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <>
+    {showBell && <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button variant="ghost" size="sm" className="relative" aria-label="Reminders">
           <Bell className="h-4 w-4" />
@@ -169,6 +216,19 @@ export function HeaderReminderBell({
           <span className="font-semibold">{txCount}</span>
         </button>
         <div className="border-t mt-2 pt-2">
+          <div className="px-2 py-1.5 text-sm font-semibold flex justify-between">
+            <span>Documents with new comments</span><span>{commentDocuments.length}</span>
+          </div>
+          {commentError && <p className="px-2 text-xs text-destructive">Could not check shop comments.</p>}
+          <div className="max-h-60 overflow-y-auto">
+            {commentDocuments.map((doc) => (
+              <button key={doc.id} type="button" className="min-h-11 w-full rounded-md px-2 py-2 text-left text-sm hover:bg-muted"
+                onClick={() => { setDocumentId(doc.id); setOpen(false); }}>
+                <span className="block break-words">{doc.title}</span>
+                <span className="text-xs text-muted-foreground">New shop comments</span>
+              </button>
+            ))}
+          </div>
           <Button
             variant="ghost"
             size="sm"
@@ -179,6 +239,9 @@ export function HeaderReminderBell({
           </Button>
         </div>
       </PopoverContent>
-    </Popover>
+    </Popover>}
+    {documentId && <ShopDocumentDialog key={documentId} documentId={documentId} ownerName={ownerName}
+      onClose={() => { setDocumentId(null); refreshComments(); }} onListChanged={refreshComments} />}
+    </>
   );
 }

@@ -1,10 +1,28 @@
 import { describe, it, expect } from "vitest";
 import {
   buildThreads, canModifyComment, exportCommentsMarkdown, isUnassigned, parseSections,
-  threadPlacement, threadsOrphanedBy, EDIT_WINDOW_MS, type DocComment,
+  threadPlacement, threadsOrphanedBy, EDIT_WINDOW_MS, hasNewComments, type DocComment,
 } from "./shopDocument";
 
 const doc = "# Annual 2027\n\nIntro\n\n## Brakes\n\n- [ ] Replace pads\n\n## Links\n\n```\n## not a heading\n```\n\n#### Too deep\n\n## Brakes\n";
+
+describe("new shop comment reminders", () => {
+  it("does not notify without comments", () => {
+    expect(hasNewComments({ last_comment_at: null, last_owner_seen_at: null })).toBe(false);
+  });
+  it("notifies for a document whose comments have never been seen", () => {
+    expect(hasNewComments({ last_comment_at: "2026-12-24T00:00:00Z", last_owner_seen_at: null })).toBe(true);
+  });
+  it("clears after viewing and returns for a later comment", () => {
+    const last_owner_seen_at = "2026-12-24T00:01:00Z";
+    expect(hasNewComments({ last_comment_at: "2026-12-24T00:00:00Z", last_owner_seen_at })).toBe(false);
+    expect(hasNewComments({ last_comment_at: last_owner_seen_at, last_owner_seen_at })).toBe(false);
+    expect(hasNewComments({ last_comment_at: "2026-12-24T00:02:00Z", last_owner_seen_at })).toBe(true);
+  });
+  it("compares timestamps across timezone formats", () => {
+    expect(hasNewComments({ last_comment_at: "2026-12-23T16:02:00-08:00", last_owner_seen_at: "2026-12-24T00:01:00Z" })).toBe(true);
+  });
+});
 
 const comment = (over: Partial<DocComment>): DocComment => ({
   id: "c1", document_id: "d", section_id: null, section_heading: null, parent_id: null, reviewer_id: null,
