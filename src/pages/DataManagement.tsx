@@ -36,6 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { notificationCompletionPatch, transactionStatusPatch } from "@/lib/restoreStatus";
 import { useAircraft } from "@/contexts/AircraftContext";
 import { 
   ExportData, 
@@ -71,7 +72,7 @@ const DataManagement = () => {
   const [importPreview, setImportPreview] = useState<ExportData | null>(null);
   const [unrecognizedTables, setUnrecognizedTables] = useState<UnrecognizedTable[]>([]);
   const [showImportConfirm, setShowImportConfirm] = useState(false);
-  const [importResult, setImportResult] = useState<{ inserted: RecordCounts; skipped: RecordCounts; failed: RecordCounts } | null>(null);
+  const [importResult, setImportResult] = useState<{ inserted: RecordCounts; skipped: RecordCounts; failed: RecordCounts; updated: RecordCounts } | null>(null);
   const [activeTab, setActiveTab] = useState("export");
   const [selectedAircraftId, setSelectedAircraftId] = useState<string>(selectedAircraft?.id || "");
   
@@ -422,6 +423,8 @@ const DataManagement = () => {
       const inserted = emptyRecordCounts();
       const skipped = emptyRecordCounts();
       const failed = emptyRecordCounts();
+      // Existing records brought up to date from the file; they are also counted as already present
+      const updated = emptyRecordCounts();
 
       // ID mapping for cross-user imports (old ID -> new ID)
       const idMap: Record<string, string> = {};
@@ -680,7 +683,7 @@ const DataManagement = () => {
         // Check for duplicate based on description, initial_date, type within same aircraft
         const { data: existing } = await supabase
           .from("notifications")
-          .select("id")
+          .select("id, is_completed")
           .eq("user_id", user.id)
           .eq("aircraft_id", selectedAircraftId)
           .eq("description", record.description)
@@ -691,6 +694,12 @@ const DataManagement = () => {
         if (existing) {
           idMap[record.id] = existing.id;
           skipped.notifications++;
+          const patch = notificationCompletionPatch(existing, record);
+          if (patch) {
+            const { error } = await supabase.from("notifications").update(patch).eq("id", existing.id);
+            if (error) console.error("Update notifications error:", error);
+            else updated.notifications++;
+          }
         } else {
           const newId = generateId();
           const { id: _oldId, aircraft_id: _oldAircraftId, subscription_id, directive_id, maintenance_log_id, equipment_id, ...recordWithoutId } = record;
@@ -858,11 +867,11 @@ const DataManagement = () => {
         
         // Check for duplicate: externally-imported records match on external_id
         // (unique per aircraft), others on title + transaction_date
-        let existing: { id: string } | null = null;
+        let existing: { id: string; status: string } | null = null;
         if (record.external_id) {
           const { data } = await supabase
             .from("transactions")
-            .select("id")
+            .select("id, status")
             .eq("aircraft_id", selectedAircraftId)
             .eq("external_id", record.external_id)
             .maybeSingle();
@@ -871,7 +880,7 @@ const DataManagement = () => {
         if (!existing) {
           const { data } = await supabase
             .from("transactions")
-            .select("id")
+            .select("id, status")
             .eq("user_id", user.id)
             .eq("aircraft_id", selectedAircraftId)
             .eq("title", record.title)
@@ -883,6 +892,12 @@ const DataManagement = () => {
         if (existing) {
           idMap[record.id] = existing.id;
           skipped.transactions++;
+          const patch = transactionStatusPatch(existing, record);
+          if (patch) {
+            const { error } = await supabase.from("transactions").update(patch as any).eq("id", existing.id);
+            if (error) console.error("Update transactions error:", error);
+            else updated.transactions++;
+          }
         } else {
           const newId = generateId();
           const { id: _oldId, aircraft_id: _oldAircraftId, reference_id, ...recordWithoutId } = record;
@@ -1064,7 +1079,7 @@ const DataManagement = () => {
         .filter((t) => t.missing > 0);
 
       setImportProgress(null);
-      setImportResult({ inserted, skipped, failed });
+      setImportResult({ inserted, skipped, failed, updated });
       if (unaccounted.length > 0) {
         toast.error(
           `Restore finished, but some records were not restored: ${unaccounted.map((t) => `${t.label} (${t.missing})`).join(", ")}`,
@@ -1301,7 +1316,7 @@ const DataManagement = () => {
                       </Table>
 
                       <ul className="mt-3 space-y-1 text-sm text-muted-foreground list-disc pl-5">
-                        <li>Records already on this aircraft are left as they are and counted as skipped.</li>
+                        <li>Records already on this aircraft are kept and counted as already present. A pending transaction or open reminder that the file shows as confirmed or completed is brought up to date.</li>
                         {importCounts.aircraft_counters > 0 && (
                           <li>The aircraft's current counter values are replaced by the ones in this file.</li>
                         )}
@@ -1428,6 +1443,11 @@ const DataManagement = () => {
                           </TableRow>
                         </TableBody>
                       </Table>
+                      {getTotalRecords(importResult.updated) > 0 && (
+                        <p className="mt-3 text-sm text-muted-foreground">
+                          Brought up to date from the file: {importResult.updated.transactions} transaction(s) confirmed, {importResult.updated.notifications} reminder(s) completed.
+                        </p>
+                      )}
                     </CardContent>
                   </Card>
                 )}
@@ -1470,7 +1490,7 @@ const DataManagement = () => {
                     Left out, not recognised by this version: {unrecognizedTables.map((t) => `${t.name} (${t.records})`).join(", ")}.
                   </p>
                 )}
-                <p>Records already on this aircraft are skipped. This action cannot be undone.</p>
+                <p>Records already on this aircraft are kept; pending transactions and open reminders the file shows as done are marked done. This action cannot be undone.</p>
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
