@@ -21,7 +21,13 @@ interface Props {
 export function ShopDocumentsCard({ log }: Props) {
   const queryClient = useQueryClient();
   const listKey = ["shop-documents", log.id];
-  const { data, error, isLoading } = useQuery({ queryKey: listKey, queryFn: () => listShopDocuments(log.id) });
+  const { data, error, isFetching } = useQuery({
+    queryKey: listKey,
+    queryFn: () => listShopDocuments(log.id),
+    // Reopening a record must check the server, even if its cached list is fresh.
+    refetchOnMount: "always",
+    refetchOnWindowFocus: false,
+  });
   const { data: ownerName } = useQuery({
     queryKey: ["profile-name", log.user_id],
     queryFn: async () => {
@@ -64,9 +70,9 @@ export function ShopDocumentsCard({ log }: Props) {
         <Button size="sm" variant="outline" onClick={() => setCreating(true)} aria-label="New shop document"><Plus className="h-4 w-4" /></Button>
       </CardHeader>
       <CardContent>
-        {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+        {isFetching && <p role="status" className="text-sm text-muted-foreground">Refreshing shop documents…</p>}
         {error && <p className="text-sm text-destructive">Could not load shop documents.</p>}
-        {data && data.docs.length === 0 && (
+        {!isFetching && !error && data && data.docs.length === 0 && (
           <p className="text-sm text-muted-foreground">
             Notes, task lists and links for this job that you can share with the shop by link, and that they can comment on.
           </p>
